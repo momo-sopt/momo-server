@@ -1,0 +1,36 @@
+name: Auto label
+
+on:
+  pull_request:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Add label from branch type
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          case "$GITHUB_HEAD_REF" in
+            feat/*)     label="✨ feat" ;;
+            fix/*)      label="🐛 fix" ;;
+            build/*)    label="📦 build" ;;
+            chore/*)    label="🧹 chore" ;;
+            ci/*)       label="⚙️ ci" ;;
+            docs/*)     label="📝 docs" ;;
+            style/*)    label="🎨 style" ;;
+            refactor/*) label="♻️ refactor" ;;
+            test/*)     label="🧪 test" ;;
+            release/*)  label="🚀 release" ;;
+            *) exit 0 ;;
+          esac
+
+          gh api --silent "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" \
+            -f "labels[]=${label}"
