@@ -1,7 +1,7 @@
 name: Auto assign
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review]
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   assign:
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
 
     steps:
@@ -22,16 +22,24 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           TEAM: seunghee0321 csyjulia0478 guswnsj0112
         run: |
-          gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/assignees" \
+          gh api --silent "repos/${GH_REPO}/issues/${PR_NUMBER}/assignees" \
             -f "assignees[]=${PR_AUTHOR}"
 
-          args=()
+          if [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            exit 0
+          fi
+
           for user in ${TEAM}; do
-            if [ "${user,,}" != "${PR_AUTHOR,,}" ]; then
-              args+=(-f "reviewers[]=${user}")
+            if [ "${user,,}" = "${PR_AUTHOR,,}" ]; then
+              continue
+            fi
+            if ! error=$(gh api --silent "repos/${GH_REPO}/pulls/${PR_NUMBER}/requested_reviewers" \
+              -f "reviewers[]=${user}" 2>&1); then
+              if [[ "$error" == *"Reviews may only be requested from collaborators"* ]]; then
+                echo "::warning::${user} 계정은 저장소 협업자가 아니므로 리뷰 요청에서 제외했습니다."
+                continue
+              fi
+              echo "$error" >&2
+              exit 1
             fi
           done
-
-          if [ "${#args[@]}" -gt 0 ]; then
-            gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}/requested_reviewers" "${args[@]}"
-          fi
