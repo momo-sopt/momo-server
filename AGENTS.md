@@ -150,7 +150,8 @@ sequenceDiagram
 - 커밋은 한국어로 `feat: 귀가팟 상세 조회 API 구현 - #10`처럼 작성합니다. 타입은 `feat`, `fix`, `refactor`, `docs`, `style`, `test`, `build`, `chore`, `ci`를 사용합니다.
 - [이슈 템플릿](.github/ISSUE_TEMPLATE/issue.md)을 사용하고 제목에는 기능만 적습니다. `main`에 직접 push하지 않고 PR을 엽니다.
 - PR 제목은 `[Feat/#10] 귀가팟 상세 조회 API 구현` 형식으로 작성합니다. 본문과 리뷰 우선순위(P1~P5)는 [PR 템플릿](.github/pull_request_template.md)을 따릅니다.
-- Draft를 포함해 PR을 올릴 때 작성자 본인을 담당자(Assignee)에 포함합니다. 같은 저장소에서는 `Auto assign` 실행 후 담당자를 확인하고, 누락되면 직접 추가합니다. 리뷰는 Draft가 해제된 PR에서 작성자를 제외한 팀원에게 요청합니다.
+- PR은 기본적으로 바로 리뷰 가능한 상태(Ready for review)로 엽니다. 사용자가 명시적으로 요청한 경우에만 Draft로 엽니다.
+- Draft를 포함한 모든 PR에 작성자 본인을 담당자(Assignee)로 지정합니다. 같은 저장소에서는 `Auto assign` 실행 후 담당자를 확인하고, 누락되면 직접 추가합니다. PR이 리뷰 가능한 상태이면 작성자를 제외한 팀원에게 리뷰를 요청합니다.
 
 ### PR에 Mermaid 추가하기
 
