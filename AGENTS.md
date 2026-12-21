@@ -136,7 +136,7 @@ sequenceDiagram
 - PK 생성 전략은 기본적으로 `IDENTITY`를 사용합니다. PK가 FK이기도 하면 `@GeneratedValue`를 생략합니다. enum은 `@Enumerated(EnumType.STRING)`으로 저장하고 필수 컬럼에는 `nullable = false`를 지정합니다.
 - FK를 ID 필드와 연관 객체에 이중 매핑할 때는 ID로만 씁니다. 연관 객체에는 `LAZY`와 `@JoinColumn(insertable = false, updatable = false)`를 적용합니다.
 - 엔티티별로 `JpaRepository<Entity, Long>`을 확장합니다. 파생 쿼리를 우선하고 N+1 문제가 생기는 조회에는 필요에 따라 `join fetch`를 사용합니다.
-- Service 클래스에 `@Transactional(readOnly = true)`를 두고 쓰기 메서드에 `@Transactional`을 적용합니다. 지연 로딩이 필요한 응답 DTO 변환은 트랜잭션 안에서 마칩니다.
+- Service 메서드별로 `@Transactional`이 필요한지 판단합니다. 여러 변경을 함께 커밋하거나 롤백해야 할 때는 하나의 트랜잭션으로 묶습니다. 지연 로딩이 필요한 응답 DTO 변환은 트랜잭션 안에서 마칩니다.
 
 ## 새 API 추가 순서
 
