@@ -148,7 +148,8 @@ sequenceDiagram
 
 - 브랜치는 `{type}/#{issue-number}-{짧은-영문-이름}` 형식을 따릅니다. 예시는 `feat/#3-common-response`입니다.
 - 커밋은 한국어로 `feat: 귀가팟 상세 조회 API 구현 - #10`처럼 작성합니다. 타입은 `feat`, `fix`, `refactor`, `docs`, `style`, `test`, `build`, `chore`, `ci`를 사용합니다.
-- [이슈 템플릿](.github/ISSUE_TEMPLATE/issue.md)을 사용하고 제목에는 기능만 적습니다. `main`에 직접 push하지 않고 PR을 엽니다.
+- [이슈 템플릿](.github/ISSUE_TEMPLATE/issue.md)을 사용하고 제목에는 기능만 적습니다.
+- 기본 브랜치인 `develop`에 직접 push하지 않습니다. `develop`에서 작업 브랜치를 만들고 PR 대상도 `develop`으로 지정합니다.
 - PR 제목은 `[Feat/#10] 귀가팟 상세 조회 API 구현` 형식으로 작성합니다. 본문과 리뷰 우선순위(P1~P5)는 [PR 템플릿](.github/pull_request_template.md)을 따릅니다.
 - PR은 기본적으로 바로 리뷰 가능한 상태(Ready for review)로 엽니다. 사용자가 명시적으로 요청한 경우에만 Draft로 엽니다.
 - Draft를 포함한 모든 PR에 작성자 본인을 담당자(Assignee)로 지정합니다. 같은 저장소에서는 `Auto assign` 실행 후 담당자를 확인하고, 누락되면 직접 추가합니다. PR이 리뷰 가능한 상태이면 작성자를 제외한 팀원에게 리뷰를 요청합니다.
@@ -162,11 +163,11 @@ sequenceDiagram
 
 ### PR 머지 후 로컬 정리
 
-PR이 `main`에 머지된 것을 확인하면 별도 요청 없이 다음 순서로 진행합니다.
+PR이 `develop`에 머지된 것을 확인하면 별도 요청 없이 다음 순서로 진행합니다.
 
-1. `git switch main`으로 로컬 `main` 브랜치로 돌아옵니다.
-2. `git pull --ff-only origin main`으로 최신 변경을 받습니다.
-3. 해당 PR의 로컬 작업 브랜치가 `git branch --merged main` 목록에 있으면 `git branch -d -- <작업-브랜치>`로 삭제합니다. `main`과 다른 작업 브랜치는 유지합니다.
+1. `git switch develop`으로 로컬 `develop` 브랜치로 돌아옵니다.
+2. `git pull --ff-only origin develop`으로 최신 변경을 받습니다.
+3. 해당 PR의 로컬 작업 브랜치가 `git branch --merged develop` 목록에 있으면 `git branch -d -- <작업-브랜치>`로 삭제합니다. `develop`과 다른 작업 브랜치는 유지합니다.
 4. `git status --short --branch`로 현재 브랜치와 동기화 상태를 확인합니다.
 
 전환이나 pull에 실패하거나 머지 여부가 불확실하면 작업 브랜치를 보존하고 이유를 알립니다. 로컬 변경을 버리거나 브랜치를 강제로 삭제하지 않습니다.
