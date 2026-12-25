@@ -4,10 +4,10 @@
 
 ## Flyway로 스키마 준비
 
-`local`과 `prod` 모두 서버가 시작될 때 Flyway가 먼저 실행된다. 빈 스키마에는 [V1__init_schema.sql](../src/main/resources/db/migration/V1__init_schema.sql)이 업무 테이블 11개를 만든다. 다음 실행부터는 `flyway_schema_history`에 기록된 적용 이력을 확인하고 새 버전만 순서대로 실행한다. 이후 Hibernate가 `ddl-auto=validate`로 엔티티 매핑을 검증한다.
+`local`, `dev`, `prod` 모두 서버가 시작될 때 Flyway가 먼저 실행된다. 빈 스키마에는 [V1__init_schema.sql](../src/main/resources/db/migration/V1__init_schema.sql)이 업무 테이블 11개를 만든다. 다음 실행부터는 각 DB의 `flyway_schema_history`에 기록된 적용 이력을 확인하고 새 버전만 순서대로 실행한다. 이후 Hibernate가 `ddl-auto=validate`로 엔티티 매핑을 검증한다.
 
 - **로컬 개발** PostgreSQL에 빈 `momo` DB를 만들고 [환경변수 예시](../.env.example)를 참고해 접속 정보를 설정한다. `./gradlew bootRun` 또는 Windows에서 `.\gradlew.bat bootRun`을 실행한다. 별도로 SQL을 실행할 필요가 없다.
-- **운영 배포** `SPRING_PROFILES_ACTIVE=prod`와 DB 환경변수를 설정한다. 첫 배포 전에 연결 대상과 마이그레이션에 필요한 스키마 변경 권한을 확인한다. 서버가 시작될 때 대기 중인 변경이 적용되므로 배포 전 테스트 DB에서 먼저 검증한다.
+- **개발·운영 서버** 개발 서버는 `SPRING_PROFILES_ACTIVE=dev`, 운영 서버는 `SPRING_PROFILES_ACTIVE=prod`로 실행한다. 두 프로필 모두 `.env`를 읽지 않는다. 각 서버에 서로 다른 DB의 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 주입한다. 마이그레이션은 각 DB에 독립적으로 적용되므로 배포 전에 연결 대상과 스키마 변경 권한을 확인한다.
 
 ### 이전에 JPA로 테이블을 만든 경우
 

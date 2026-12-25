@@ -3,3 +3,12 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+  web:
+    resources:
+      # Springdoc을 꺼도 WebJars 경로로 Swagger UI 정적 파일이 제공된다.
+      add-mappings: false
+
+logging:
+  level:
+    root: WARN
+    com.momo.server: INFO
