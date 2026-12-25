@@ -1,0 +1,55 @@
+# MOMO JPA 개발 안내
+
+엔티티별로 `com.momo.server.domain.<엔티티명 소문자>` 아래에 `entity`와 `repository`를 둔다. 예를 들어 `PartyMembership`은 `partymembership.entity`, `PartyMembershipRepository`는 `partymembership.repository`에 있다. 회차별 이동 방향은 `party.entity.PartyDirection`을 공유한다.
+
+## Flyway로 스키마 준비
+
+`local`과 `prod` 모두 서버가 시작될 때 Flyway가 먼저 실행된다. 빈 스키마에는 [V1__init_schema.sql](../src/main/resources/db/migration/V1__init_schema.sql)이 업무 테이블 11개를 만든다. 다음 실행부터는 `flyway_schema_history`에 기록된 적용 이력을 확인하고 새 버전만 순서대로 실행한다. 이후 Hibernate가 `ddl-auto=validate`로 엔티티 매핑을 검증한다.
+
+- **로컬 개발** PostgreSQL에 빈 `momo` DB를 만들고 [환경변수 예시](../.env.example)를 참고해 접속 정보를 설정한다. `./gradlew bootRun` 또는 Windows에서 `.\gradlew.bat bootRun`을 실행한다. 별도로 SQL을 실행할 필요가 없다.
+- **운영 배포** `SPRING_PROFILES_ACTIVE=prod`와 DB 환경변수를 설정한다. 첫 배포 전에 연결 대상과 마이그레이션에 필요한 스키마 변경 권한을 확인한다. 서버가 시작될 때 대기 중인 변경이 적용되므로 배포 전 테스트 DB에서 먼저 검증한다.
+
+### 이전에 JPA로 테이블을 만든 경우
+
+Flyway 이력이 없는 기존 스키마에 테이블이 있으면 기본 설정으로는 시작이 중단된다. 빈 DB를 새로 준비할 수 있다면 기존 DB를 보존하고 새 DB에서 V1부터 실행한다.
+
+데이터를 유지해야 한다면 먼저 백업하고 V1과 기존 테이블, 컬럼, 기본값, FK, CHECK, 부분 고유 인덱스를 대조한다. 팟 버전을 갱신하는 기존 트리거도 확인한다. 차이가 있으면 먼저 해소한다. Hibernate 검증만으로 모든 제약조건을 확인할 수는 없다.
+
+**기존 스키마가 V1과 일치할 때만** 서버 실행 인자에 `--spring.flyway.baseline-on-migrate=true --spring.flyway.baseline-version=1`을 한 번 추가한다. Flyway는 V1을 이미 적용한 것으로 기록하고 V2 이후 파일이 있으면 이어서 실행한다. `flyway_schema_history`에서 버전 1의 `BASELINE` 기록을 확인한 뒤 옵션을 빼고 재시작한다. 공통 설정에는 이 옵션을 저장하지 않는다.
+
+### 스키마를 변경하는 PR
+
+1. [마이그레이션 폴더](../src/main/resources/db/migration)에 다음 버전의 SQL을 추가한다. 예를 들어 V1 다음 파일은 `V2__add_party_pickup_code.sql`이다. 버전과 설명 사이에 밑줄 두 개를 쓴다.
+2. 팀에서 이미 적용한 파일은 수정하지 않는다. 수정이 필요하면 새 버전으로 작성한다. 머지 전에 대상 브랜치와 버전 번호가 겹치지 않는지 확인한다.
+3. 엔티티 변경과 SQL을 같은 PR에 포함한다. 빈 DB에서 전체 적용과 이전 버전에서의 업그레이드를 모두 확인한다.
+
+## 팟 버전 관리
+
+`Party.version`은 JPA `@Version`으로 관리한다. 팟 상세 조회(A09)에서 저장된 버전을 반환한다. 클라이언트가 보낸 값은 비교에만 사용한다.
+
+| 변경 내용 | 같은 `@Transactional` 서비스 메서드에서 할 일 |
+| --- | --- |
+| A11 팟 생성과 팟장 등록 | 함께 저장한다. 초기 버전은 0이다. |
+| 팟 상태나 최초 만석 시각 등 `Party` 필드 변경 | JPA가 변경을 반영할 때 자동으로 증가시킨다. 명단도 함께 바뀌면 따로 증가시키지 않는다. 응답에 새 버전이 필요하면 먼저 `flush()`한다. |
+| 참여·이탈·팟장 승계로 `PartyMembership`만 변경 | 검증 후 변경한 팟마다 `partyRepository.incrementVersionForRosterChange(party)`를 한 번 호출한다. 영속 상태의 팟에 `PESSIMISTIC_FORCE_INCREMENT`를 적용한다. |
+| 단순 조회, 채팅 읽음 시각 변경, 같은 요청 재처리 | 버전을 올리지 않는다. |
+
+`PartyRepository.findByIdForUpdate`로 팟을 먼저 잠그고 현재 명단을 조회한다. 잠금만으로 버전은 오르지 않는다. 전환 시 두 팟을 ID 오름차순으로 잠근다. 권한·상태·기한을 확인한 뒤 팟 나가기(A14)와 출발 확정(A15)의 요청 버전을 비교한다. 불일치하면 변경 없이 각각 409 `LEAVE_RESULT_CHANGED`, 409 `ROSTER_CHANGED`를 반환한다. 시간 경과만으로 버전은 바뀌지 않으므로 나가기 결과도 다시 계산한다.
+
+## API 구현 시 서비스에서 검증할 규칙
+
+DB의 부분 고유 인덱스는 회차·방향별 중복 참여, 팟장 중복, 같은 팟의 중복 탑승을 막는다. 아래 규칙은 각 API를 구현할 때 서비스와 테스트에 추가한다.
+
+- **A11~A14** 정원과 활성 팟의 팟장 1명을 보장한다. 마지막 한 자리의 동시 참여를 테스트한다. 팟장 승계나 팟 전환은 기존 소속 종료를 먼저 DB에 반영해 중복을 피한다.
+- **A15** 현재 일행 중 팟장을 포함한 탑승자를 확정한다. 2명 이상이면 `COMPLETED`, 단독 출발이면 `FAILED / SOLO_DEPARTURE`로 기록한다. 팟 종료 시 활성 소속을 모두 종료하고 출발 확정 뒤에는 명단 변경과 확정 취소를 막는다.
+- **신고 대상 조회(A18)와 신고 접수(A19)** 재참여 이력까지 포함해 같은 팟에서 참여 기간이 겹치는지 확인한다. 신고 접수 시에도 자격과 출발 시각부터 7일이 지나지 않았는지 다시 검증한다.
+
+## 테스트
+
+기본 테스트는 `./gradlew test`로 실행한다. Windows에서는 `.\gradlew.bat test`를 사용한다. `MOMO_TEST_DB_PORT`를 설정하지 않으면 [PostgresMappingTest](../src/test/java/com/momo/server/PostgresMappingTest.java)는 건너뛴다.
+
+1. 로컬 PostgreSQL에 테스트 전용 `momo_test` DB를 만든다. 빈 DB에는 테스트 시작 시 Flyway가 스키마를 생성한다.
+2. 테스트 실행 환경에 `MOMO_TEST_DB_PORT`, `MOMO_TEST_DB_USERNAME`, `MOMO_TEST_DB_PASSWORD`를 설정한다.
+3. `./gradlew test --rerun-tasks` 또는 Windows에서 `.\gradlew.bat test --rerun-tasks`를 실행한다.
+
+통합 테스트는 V1 적용 이력, 엔티티 저장·조회, 팟과 명단 변경 시 버전 증가, 이전 버전 저장 거부를 확인한다. 테스트 데이터는 롤백하지만 스키마와 마이그레이션 이력은 유지되며 시퀀스는 증가할 수 있다.

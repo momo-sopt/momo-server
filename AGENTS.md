@@ -6,11 +6,11 @@ MOMO는 공연을 마친 팬들이 함께 택시를 타고 귀가할 사람을 �
 ## 현재 구성과 실행
 
 - [build.gradle](build.gradle) 기준으로 Java 21, Spring Boot 4.2.1, Spring Web MVC, SpringDoc OpenAPI 3.2.1, Lombok, Gradle Wrapper를 사용합니다.
-- 현재 구현 범위는 `MomoServerApplication`과 `global`의 공통 응답, 성공·오류 코드 인터페이스, 예외 처리입니다.
-- Spring Data JPA와 PostgreSQL을 사용합니다. 공통 설정은 [application.yml](src/main/resources/application.yml)에 두고, 별도 프로필을 지정하지 않으면 `local`로 실행합니다.
-- **로컬 개발** 시 각자 설치한 PostgreSQL에 `momo` 데이터베이스를 만듭니다. 저장소 루트에서 `.env.example`을 `.env`로 복사하고 로컬 포트, 사용자명, 비밀번호를 입력합니다. 환경변수로 직접 지정해도 됩니다. `local`의 `ddl-auto: update`는 엔티티 변경에 따라 로컬 스키마를 수정할 수 있습니다.
-- **GCP 배포** 시 `SPRING_PROFILES_ACTIVE=prod`와 Supabase의 `DB_URL`(SSL을 사용하는 JDBC URL), `DB_USERNAME`, `DB_PASSWORD`를 런타임 환경변수로 주입합니다. `prod`는 로컬 `.env`를 읽지 않으며, `ddl-auto: validate`로 미리 생성된 스키마를 검증합니다.
-- 기본 컨텍스트 테스트는 `test` 프로필에서 데이터 소스 자동 구성을 제외하므로 PostgreSQL이나 `.env`가 필요하지 않습니다.
+- 현재 구현 범위는 공통 응답 및 예외 처리, 도메인별 JPA 엔티티와 저장소, Flyway 초기 마이그레이션입니다.
+- Spring Data JPA와 PostgreSQL을 사용합니다. [공통 설정](src/main/resources/application.yml)에 따라 `local`과 `prod` 모두 Flyway가 마이그레이션을 실행한 뒤 Hibernate가 `ddl-auto: validate`로 매핑을 검증합니다.
+- **로컬 개발** 시 PostgreSQL에 빈 `momo` 데이터베이스를 만듭니다. 저장소 루트에서 `.env.example`을 `.env`로 복사하고 로컬 포트, 사용자명, 비밀번호를 입력합니다. 환경변수로 직접 지정해도 됩니다. 기본 프로필은 `local`입니다. 기존 DB 전환 절차는 [JPA 안내서](docs/jpa.md)를 참고합니다.
+- **GCP 배포** 시 `SPRING_PROFILES_ACTIVE=prod`와 Supabase의 `DB_URL`(SSL을 사용하는 JDBC URL), `DB_USERNAME`, `DB_PASSWORD`를 런타임 환경변수로 주입합니다. `prod`는 로컬 `.env`를 읽지 않습니다.
+- 기본 컨텍스트 테스트는 데이터 소스와 Flyway를 비활성화합니다. PostgreSQL 통합 테스트는 별도 `momo_test` DB에 마이그레이션을 적용합니다.
 - Validation 스타터는 아직 없습니다. 카카오 로그인, NAVER Maps, WebSocket/STOMP, Docker, GitHub Actions 배포는 도입 전에 실제 설정과 팀 결정을 확인합니다.
 
 | 작업 | Windows PowerShell | macOS / Linux |
@@ -132,6 +132,7 @@ sequenceDiagram
 
 ## JPA 작성 규칙
 
+- 스키마 변경은 [db/migration](src/main/resources/db/migration)에 새 버전의 SQL을 추가하고 엔티티 변경과 같은 PR에 포함합니다. 이미 적용한 마이그레이션은 수정하지 않습니다.
 - 엔티티에는 `@Entity`, `@Table`, `@Getter`, `@NoArgsConstructor(access = AccessLevel.PROTECTED)`를 사용합니다. 필드는 `private`으로 두고 상태 변경은 의미가 드러나는 도메인 메서드로 제한합니다.
 - PK 생성 전략은 기본적으로 `IDENTITY`를 사용합니다. PK가 FK이기도 하면 `@GeneratedValue`를 생략합니다. enum은 `@Enumerated(EnumType.STRING)`으로 저장하고 필수 컬럼에는 `nullable = false`를 지정합니다.
 - FK를 ID 필드와 연관 객체에 이중 매핑할 때는 ID로만 씁니다. 연관 객체에는 `LAZY`와 `@JoinColumn(insertable = false, updatable = false)`를 적용합니다.
