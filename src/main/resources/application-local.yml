@@ -5,3 +5,14 @@ spring:
     url: jdbc:postgresql://localhost:${DB_PORT:5432}/momo
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  level:
+    com.momo.server: DEBUG
+    org.hibernate.SQL: DEBUG
