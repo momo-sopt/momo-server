@@ -2,10 +2,26 @@
 
 엔티티별로 `com.momo.server.domain.<엔티티명 소문자>` 아래에 `entity`와 `repository`를 둔다. 예를 들어 `PartyMembership`은 `partymembership.entity`, `PartyMembershipRepository`는 `partymembership.repository`에 있다. 회차별 이동 방향은 `party.entity.PartyDirection`을 공유한다.
 
-## 스키마 준비
+## Flyway로 스키마 준비
 
-- **로컬 개발** PostgreSQL에 `momo`를 만들고 [환경변수 예시](../.env.example)를 참고해 로컬 접속 정보를 설정한다. `./gradlew bootRun` 또는 Windows에서 `.\gradlew.bat bootRun`을 실행하면 기본 `local` 프로필의 `ddl-auto=update`가 테이블과 인덱스를 생성한다.
-- **운영 배포** `prod` 프로필은 `ddl-auto=validate`로 기존 스키마를 검증한다. 배포 전에 스키마를 준비한다. 팟 버전을 갱신하는 DB 트리거가 남아 있다면 JPA로 전환하기 전에 제거한다.
+`local`과 `prod` 모두 서버가 시작될 때 Flyway가 먼저 실행된다. 빈 스키마에는 [V1__init_schema.sql](../src/main/resources/db/migration/V1__init_schema.sql)이 업무 테이블 11개를 만든다. 다음 실행부터는 `flyway_schema_history`에 기록된 적용 이력을 확인하고 새 버전만 순서대로 실행한다. 이후 Hibernate가 `ddl-auto=validate`로 엔티티 매핑을 검증한다.
+
+- **로컬 개발** PostgreSQL에 빈 `momo` DB를 만들고 [환경변수 예시](../.env.example)를 참고해 접속 정보를 설정한다. `./gradlew bootRun` 또는 Windows에서 `.\gradlew.bat bootRun`을 실행한다. 별도로 SQL을 실행할 필요가 없다.
+- **운영 배포** `SPRING_PROFILES_ACTIVE=prod`와 DB 환경변수를 설정한다. 첫 배포 전에 연결 대상과 마이그레이션에 필요한 스키마 변경 권한을 확인한다. 서버가 시작될 때 대기 중인 변경이 적용되므로 배포 전 테스트 DB에서 먼저 검증한다.
+
+### 이전에 JPA로 테이블을 만든 경우
+
+Flyway 이력이 없는 기존 스키마에 테이블이 있으면 기본 설정으로는 시작이 중단된다. 빈 DB를 새로 준비할 수 있다면 기존 DB를 보존하고 새 DB에서 V1부터 실행한다.
+
+데이터를 유지해야 한다면 먼저 백업하고 V1과 기존 테이블, 컬럼, 기본값, FK, CHECK, 부분 고유 인덱스를 대조한다. 팟 버전을 갱신하는 기존 트리거도 확인한다. 차이가 있으면 먼저 해소한다. Hibernate 검증만으로 모든 제약조건을 확인할 수는 없다.
+
+**기존 스키마가 V1과 일치할 때만** 서버 실행 인자에 `--spring.flyway.baseline-on-migrate=true --spring.flyway.baseline-version=1`을 한 번 추가한다. Flyway는 V1을 이미 적용한 것으로 기록하고 V2 이후 파일이 있으면 이어서 실행한다. `flyway_schema_history`에서 버전 1의 `BASELINE` 기록을 확인한 뒤 옵션을 빼고 재시작한다. 공통 설정에는 이 옵션을 저장하지 않는다.
+
+### 스키마를 변경하는 PR
+
+1. [마이그레이션 폴더](../src/main/resources/db/migration)에 다음 버전의 SQL을 추가한다. 예를 들어 V1 다음 파일은 `V2__add_party_pickup_code.sql`이다. 버전과 설명 사이에 밑줄 두 개를 쓴다.
+2. 팀에서 이미 적용한 파일은 수정하지 않는다. 수정이 필요하면 새 버전으로 작성한다. 머지 전에 대상 브랜치와 버전 번호가 겹치지 않는지 확인한다.
+3. 엔티티 변경과 SQL을 같은 PR에 포함한다. 빈 DB에서 전체 적용과 이전 버전에서의 업그레이드를 모두 확인한다.
 
 ## 팟 버전 관리
 
@@ -32,10 +48,8 @@ DB의 부분 고유 인덱스는 회차·방향별 중복 참여, 팟장 중복,
 
 기본 테스트는 `./gradlew test`로 실행한다. Windows에서는 `.\gradlew.bat test`를 사용한다. `MOMO_TEST_DB_PORT`를 설정하지 않으면 [PostgresMappingTest](../src/test/java/com/momo/server/PostgresMappingTest.java)는 건너뛴다.
 
-통합 테스트는 `ddl-auto=validate`를 사용하므로 로컬 PostgreSQL에 테스트용 테이블을 먼저 만든다.
-
-1. 빈 `momo_test` DB를 만든다. 서버 실행 시에만 `SPRING_DATASOURCE_URL`을 이 DB의 로컬 JDBC URL로 지정하고 `local` 프로필로 한 번 실행한다. 테이블이 생성되면 서버를 종료한다.
+1. 로컬 PostgreSQL에 테스트 전용 `momo_test` DB를 만든다. 빈 DB에는 테스트 시작 시 Flyway가 스키마를 생성한다.
 2. 테스트 실행 환경에 `MOMO_TEST_DB_PORT`, `MOMO_TEST_DB_USERNAME`, `MOMO_TEST_DB_PASSWORD`를 설정한다.
 3. `./gradlew test --rerun-tasks` 또는 Windows에서 `.\gradlew.bat test --rerun-tasks`를 실행한다.
 
-통합 테스트는 엔티티 저장·조회, 팟과 명단 변경 시 버전 증가, 이전 버전 저장 거부를 확인한다. 테스트 데이터는 롤백하며 시퀀스는 증가할 수 있다.
+통합 테스트는 V1 적용 이력, 엔티티 저장·조회, 팟과 명단 변경 시 버전 증가, 이전 버전 저장 거부를 확인한다. 테스트 데이터는 롤백하지만 스키마와 마이그레이션 이력은 유지되며 시퀀스는 증가할 수 있다.

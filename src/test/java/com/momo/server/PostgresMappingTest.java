@@ -41,8 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "spring.datasource.url=jdbc:postgresql://127.0.0.1:${MOMO_TEST_DB_PORT}/momo_test",
         "spring.datasource.username=${MOMO_TEST_DB_USERNAME}",
-        "spring.datasource.password=${MOMO_TEST_DB_PASSWORD}",
-        "spring.jpa.hibernate.ddl-auto=validate"
+        "spring.datasource.password=${MOMO_TEST_DB_PASSWORD}"
 })
 @Transactional
 class PostgresMappingTest {
@@ -55,6 +54,13 @@ class PostgresMappingTest {
 
     @Autowired
     private ChatMessageRepository messages;
+
+    @Test
+    void recordsInitialMigrationOnce() {
+        Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = '1'")
+                .getSingleResult();
+        assertThat(success).isEqualTo(true);
+    }
 
     @Test
     void persistsAndReloadsPartyWithRelatedRecords() {
