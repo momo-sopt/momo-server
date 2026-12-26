@@ -1,5 +1,9 @@
 package com.momo.server.global.exception;
 
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
@@ -38,9 +42,29 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class,
             TransientDataAccessResourceException.class, QueryTimeoutException.class})
     public ResponseEntity<CommonResponse<Void>> handleServiceUnavailable(Exception e) {
-        log.error("Database unavailable: {}", e.getClass().getSimpleName());
+        log.error("Database unavailable: {}", databaseFailureTrace(e));
         return ResponseEntity.status(GlobalErrorCode.SERVICE_UNAVAILABLE.getStatus())
                 .body(CommonResponse.error(GlobalErrorCode.SERVICE_UNAVAILABLE));
+    }
+
+    // DB 접속 정보와 SQL이 포함될 수 있는 예외 메시지는 원인 체인 전체에서 제외한다.
+    private static String databaseFailureTrace(Throwable failure) {
+        StringBuilder trace = new StringBuilder();
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause != failure) {
+                trace.append("\nCaused by: ");
+            }
+            trace.append(cause.getClass().getName());
+            String sqlState = cause instanceof SQLException sql ? sql.getSQLState() : null;
+            if (sqlState != null && sqlState.matches("[A-Z0-9]{5}")) {
+                trace.append(" SQLState=").append(sqlState);
+            }
+            for (StackTraceElement frame : cause.getStackTrace()) {
+                trace.append("\n\tat ").append(frame);
+            }
+        }
+        return trace.toString();
     }
 
     // 다른 구체적인 예외 처리기와 일치하지 않는 예상치 못한 예외 처리

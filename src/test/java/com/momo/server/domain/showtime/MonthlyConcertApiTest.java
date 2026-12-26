@@ -5,12 +5,16 @@ import com.momo.server.domain.showtime.controller.MonthlyConcertController;
 import com.momo.server.domain.showtime.entity.Showtime;
 import com.momo.server.domain.showtime.repository.ShowtimeRepository;
 import com.momo.server.domain.showtime.service.MonthlyConcertService;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -21,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.CannotCreateTransactionException;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -105,6 +110,28 @@ class MonthlyConcertApiTest {
                 .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
                 .andExpect(jsonPath("$.message").value("일시적으로 서비스를 이용할 수 없습니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void logsDatabaseCauseAndStackWithoutExposingMessages(CapturedOutput output) throws Exception {
+        var cause = new SQLException("private-connection-details", "08006");
+        cause.setStackTrace(new StackTraceElement[]{
+                new StackTraceElement("DatabaseDriver", "connect", "DatabaseDriver.java", 42)
+        });
+        var failure = new DataAccessResourceFailureException("private-query-details", cause);
+        when(showtimes.findWithConcertInPeriod(any(), any())).thenThrow(failure);
+
+        mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.message").value("일시적으로 서비스를 이용할 수 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+
+        assertThat(output.getAll())
+                .contains("DataAccessResourceFailureException", "java.sql.SQLException", "SQLState=08006",
+                        "at DatabaseDriver.connect(DatabaseDriver.java:42)")
+                .doesNotContain("private-connection-details", "private-query-details");
     }
 
     @Test
