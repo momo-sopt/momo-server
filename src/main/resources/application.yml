@@ -11,6 +11,11 @@ spring:
     enabled: true
     validate-migration-naming: true
 
+kopis:
+  sync:
+    enabled: ${KOPIS_SYNC_ENABLED:true}
+    month: ${KOPIS_SYNC_MONTH:}
+
 springdoc:
   api-docs:
     enabled: false
