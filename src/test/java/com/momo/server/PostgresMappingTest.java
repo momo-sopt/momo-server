@@ -21,10 +21,12 @@ import com.momo.server.domain.report.entity.ReportReason;
 import com.momo.server.domain.requestresult.entity.RequestAction;
 import com.momo.server.domain.requestresult.entity.RequestResult;
 import com.momo.server.domain.showtime.entity.Showtime;
+import com.momo.server.domain.showtime.service.MonthlyConcertService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.OptimisticLockException;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -54,6 +56,37 @@ class PostgresMappingTest {
 
     @Autowired
     private ChatMessageRepository messages;
+
+    @Autowired
+    private MonthlyConcertService monthlyConcertService;
+
+    @Test
+    void readsShowtimesAcrossYearBoundaryInStartOrderIncludingCanceledOnes() {
+        Concert concert = new Concert("연말 공연", "올림픽홀", "https://example.com/poster.jpg", null);
+        em.persist(concert);
+        Instant start = Instant.parse("2026-11-30T15:00:00Z");
+        Instant end = Instant.parse("2026-12-31T15:00:00Z");
+        Showtime last = new Showtime(concert, end.minusSeconds(1), null);
+        Showtime first = new Showtime(concert, start, null);
+        em.persist(last);
+        em.persist(first);
+        em.persist(new Showtime(concert, start.minusSeconds(1), start.plusSeconds(1)));
+        em.persist(new Showtime(concert, end, null));
+        em.flush();
+        em.createNativeQuery("UPDATE showtimes SET canceled_at = now() WHERE id = ?1")
+                .setParameter(1, last.getId()).executeUpdate();
+        em.clear();
+
+        var items = monthlyConcertService.readConcerts(YearMonth.of(2026, 12)).items();
+        assertThat(items).hasSize(2);
+        assertThat(items.getFirst().concertId()).isEqualTo(concert.getId());
+        assertThat(items.getFirst().posterUrl()).isEqualTo(concert.getPosterUrl());
+        assertThat(items.getFirst().showtimeId()).isEqualTo(first.getId());
+        assertThat(items.getFirst().canceled()).isFalse();
+        assertThat(items.getLast().showtimeId()).isEqualTo(last.getId());
+        assertThat(items.getLast().endsAt()).isNull();
+        assertThat(items.getLast().canceled()).isTrue();
+    }
 
     @Test
     void recordsInitialMigrationOnce() {
