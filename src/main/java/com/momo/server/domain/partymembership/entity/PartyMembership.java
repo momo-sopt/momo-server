@@ -100,6 +100,9 @@ public class PartyMembership {
     @Column(name = "last_read_at")
     private Instant lastReadAt;
 
+    @Column(name = "last_read_message_id")
+    private Long lastReadMessageId;
+
     public PartyMembership(Party party, Member member, String displayName, boolean host) {
         this.party = party;
         this.member = member;
