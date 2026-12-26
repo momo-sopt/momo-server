@@ -1,10 +1,14 @@
 package com.momo.server.global.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -31,6 +35,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(CommonResponse.error(errorCode));
     }
 
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class,
+            TransientDataAccessResourceException.class, QueryTimeoutException.class})
+    public ResponseEntity<CommonResponse<Void>> handleServiceUnavailable(Exception e) {
+        log.error("Database unavailable: {}", e.getClass().getSimpleName());
+        return ResponseEntity.status(GlobalErrorCode.SERVICE_UNAVAILABLE.getStatus())
+                .body(CommonResponse.error(GlobalErrorCode.SERVICE_UNAVAILABLE));
+    }
 
     // 다른 구체적인 예외 처리기와 일치하지 않는 예상치 못한 예외 처리
     //최종적으로 HTTP 500 응답을 반환
