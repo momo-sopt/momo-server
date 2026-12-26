@@ -63,6 +63,13 @@ class PostgresMappingTest {
     }
 
     @Test
+    void recordsReadCursorMigration() {
+        Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = '2'")
+                .getSingleResult();
+        assertThat(success).isEqualTo(true);
+    }
+
+    @Test
     void persistsAndReloadsPartyWithRelatedRecords() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         PartyMembership sender = createPartyWithHost(now, (short) 4);
@@ -83,6 +90,17 @@ class PostgresMappingTest {
                 party.getDepartureAt().minusSeconds(1800));
         em.persist(delivery);
         em.flush();
+        assertThat(sender.getLastReadMessageId()).isNull();
+        assertThat(sender.getLastReadAt()).isNull();
+        em.createNativeQuery("""
+                UPDATE party_memberships
+                SET last_read_message_id = ?1,
+                    last_read_at = (SELECT sent_at FROM chat_messages WHERE id = ?1)
+                WHERE id = ?2
+                """)
+                .setParameter(1, message.getId())
+                .setParameter(2, sender.getId())
+                .executeUpdate();
         em.createNativeQuery("UPDATE request_results SET response_data = jsonb_build_object('ok', true) WHERE id = ?1")
                 .setParameter(1, request.getId()).executeUpdate();
         em.clear();
@@ -97,6 +115,9 @@ class PostgresMappingTest {
         assertThat(text.getRoom().getParty().getId()).isEqualTo(saved.getId());
         assertThat(text.getSenderMembership().getDirection()).isEqualTo(saved.getDirection());
         assertThat(text.getSenderMembership().getShowtimeId()).isEqualTo(party.getShowtime().getId());
+        PartyMembership readMembership = em.find(PartyMembership.class, sender.getId());
+        assertThat(readMembership.getLastReadMessageId()).isEqualTo(text.getId());
+        assertThat(readMembership.getLastReadAt()).isEqualTo(text.getSentAt());
         assertThat(messages.findById(system.getId()).orElseThrow().getSenderMembership()).isNull();
         assertThat(em.find(RequestResult.class, request.getId()).getResponseData()).containsEntry("ok", true);
         assertThat(em.find(NotificationDelivery.class, delivery.getId()).getStatus()).isEqualTo(NotificationStatus.PENDING);
