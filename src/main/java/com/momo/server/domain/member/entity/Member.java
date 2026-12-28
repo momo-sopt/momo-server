@@ -21,7 +21,9 @@ import org.hibernate.annotations.CreationTimestamp;
 @Table(
         name = "members",
         check = {
-                @CheckConstraint(name = "ck_members_nickname", constraint = "btrim(nickname) <> ''"),
+                // DB 로케일에 관계없이 String.isBlank()와 같은 공백 범위를 사용한다.
+                @CheckConstraint(name = "ck_members_nickname",
+                        constraint = "nickname ~ '[^\\u0009-\\u000D\\u001C-\\u0020\\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000]'"),
                 @CheckConstraint(name = "ck_members_profile_image", constraint = "profile_image_id > 0"),
                 @CheckConstraint(constraint = "(verified_at IS NULL) = (gender IS NULL) AND (verified_at IS NULL) = (is_adult IS NULL)")
         }

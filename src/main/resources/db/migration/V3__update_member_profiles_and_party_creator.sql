@@ -3,9 +3,12 @@ LOCK TABLE members, parties, party_memberships, reports, request_results IN ACCE
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT FROM members WHERE btrim(nickname) = '' OR char_length(nickname) > 6)
+    -- Java 21 String.isBlank()의 공백 범위를 사용해 기존 행과 신규 입력을 같은 제약으로 검사한다.
+    ALTER TABLE members ADD CONSTRAINT ck_members_nickname
+        CHECK (nickname ~ '[^\u0009-\u000D\u001C-\u0020\u1680\u2000-\u2006\u2008-\u200A\u2028\u2029\u205F\u3000]');
+    IF EXISTS (SELECT FROM members WHERE char_length(nickname) > 6)
         OR EXISTS (SELECT FROM members GROUP BY nickname HAVING count(*) > 1) THEN
-        RAISE EXCEPTION 'V3: resolve blank, long or duplicate nicknames before migration';
+        RAISE EXCEPTION 'V3: resolve long or duplicate nicknames before migration';
     END IF;
     IF EXISTS (
         SELECT FROM party_memberships pm JOIN members m ON m.id = pm.member_id
@@ -17,12 +20,13 @@ BEGIN
         OR EXISTS (SELECT FROM parties WHERE end_reason = 'SWITCHED') THEN
         RAISE EXCEPTION 'V3: review historical reports and party switches before migration';
     END IF;
+EXCEPTION WHEN check_violation THEN
+    RAISE EXCEPTION 'V3: resolve blank nicknames before migration';
 END $$;
 
 ALTER TABLE members
     ALTER COLUMN nickname TYPE varchar(6),
     ADD CONSTRAINT uq_members_nickname UNIQUE (nickname),
-    ADD CONSTRAINT ck_members_nickname CHECK (btrim(nickname) <> ''),
     ADD COLUMN profile_image_id smallint NOT NULL DEFAULT 1,
     ADD CONSTRAINT ck_members_profile_image CHECK (profile_image_id > 0);
 -- 기존 회원에게만 1번을 부여한다. 신규 회원은 가입 시 선택한 이미지 번호가 필수다.

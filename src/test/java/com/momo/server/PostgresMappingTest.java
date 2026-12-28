@@ -26,6 +26,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -62,13 +64,22 @@ class PostgresMappingTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\t", " \n\u3000"})
+    void rejectsBlankNicknamesInDatabase(String nickname) {
+        assertThatThrownBy(() -> em.createNativeQuery(
+                "INSERT INTO members (kakao_id, nickname, profile_image_id) VALUES (103, ?1, 1)")
+                .setParameter(1, nickname).executeUpdate())
+                .rootCause().hasMessageContaining("ck_members_nickname");
+    }
+
     @Test
     void persistsAndReloadsPartyWithRelatedRecords() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         PartyMembership sender = createPartyWithHost(now, (short) 4);
         Party party = sender.getParty();
         Member host = sender.getMember();
-        Member guest = new Member(102L, "일행", 1);
+        Member guest = new Member(102L, "작은 별", 1);
         em.persist(guest);
         em.persist(new IdentityVerification(host, "verify-101", now.plusSeconds(300)));
         em.persist(new PartyMembership(party, guest, false));

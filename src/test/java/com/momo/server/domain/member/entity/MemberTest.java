@@ -19,6 +19,8 @@ class MemberTest {
     @Test
     void rejectsInvalidNicknamesAndImageCounts() {
         assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "   ", 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "\t", 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "\n\u3000", 1));
         assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "일이삼사오육칠", 1));
         assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "맑은 달", 0));
         assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "맑은 달", 32768));
