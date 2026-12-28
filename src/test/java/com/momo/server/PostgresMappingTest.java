@@ -16,8 +16,6 @@ import com.momo.server.domain.party.entity.PartyDirection;
 import com.momo.server.domain.party.entity.PartyStatus;
 import com.momo.server.domain.party.repository.PartyRepository;
 import com.momo.server.domain.partymembership.entity.PartyMembership;
-import com.momo.server.domain.report.entity.Report;
-import com.momo.server.domain.report.entity.ReportReason;
 import com.momo.server.domain.requestresult.entity.RequestAction;
 import com.momo.server.domain.requestresult.entity.RequestResult;
 import com.momo.server.domain.showtime.entity.Showtime;
@@ -56,17 +54,12 @@ class PostgresMappingTest {
     private ChatMessageRepository messages;
 
     @Test
-    void recordsInitialMigrationOnce() {
-        Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = '1'")
-                .getSingleResult();
-        assertThat(success).isEqualTo(true);
-    }
-
-    @Test
-    void recordsReadCursorMigration() {
-        Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = '2'")
-                .getSingleResult();
-        assertThat(success).isEqualTo(true);
+    void appliesSchemaMigrations() {
+        for (String version : new String[]{"1", "2", "3"}) {
+            Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = ?1")
+                    .setParameter(1, version).getSingleResult();
+            assertThat(success).isEqualTo(true);
+        }
     }
 
     @Test
@@ -75,15 +68,14 @@ class PostgresMappingTest {
         PartyMembership sender = createPartyWithHost(now, (short) 4);
         Party party = sender.getParty();
         Member host = sender.getMember();
-        Member guest = new Member(102L, "일행");
+        Member guest = new Member(102L, "일행", 1);
         em.persist(guest);
         em.persist(new IdentityVerification(host, "verify-101", now.plusSeconds(300)));
-        em.persist(new PartyMembership(party, guest, guest.getNickname(), false));
+        em.persist(new PartyMembership(party, guest, false));
         ChatRoom room = new ChatRoom(party);
         em.persist(room);
         ChatMessage message = messages.save(new ChatMessage(room, sender, MessageType.TEXT, "msg-1", "안녕하세요"));
         ChatMessage system = messages.save(new ChatMessage(room, null, MessageType.SYSTEM, null, "합류했습니다"));
-        em.persist(new Report(party, host, guest, ReportReason.OTHER, "신고 내용"));
         RequestResult request = new RequestResult(guest, party, "join-1", RequestAction.JOIN, "fingerprint");
         em.persist(request);
         NotificationDelivery delivery = new NotificationDelivery(sender, NotificationType.BEFORE_DEPARTURE,
@@ -109,6 +101,8 @@ class PostgresMappingTest {
         assertThat(em.getLockMode(saved)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
         assertThat(saved.getVersion()).isZero();
         assertThat(saved.getStatus()).isEqualTo(PartyStatus.RECRUITING);
+        assertThat(saved.getCreator().getId()).isEqualTo(host.getId());
+        assertThat(saved.getCreator().getProfileImageId()).isEqualTo(host.getProfileImageId());
         assertThat(saved.getCapacity()).isEqualTo((short) 4);
         assertThat(saved.getDepartureAt()).isEqualTo(party.getDepartureAt());
         ChatMessage text = messages.findById(message.getId()).orElseThrow();
@@ -126,9 +120,9 @@ class PostgresMappingTest {
     @Test
     void incrementsVersionOnceWhenJoiningAlsoChangesParty() {
         Party party = createPartyWithHost(Instant.now(), (short) 2).getParty();
-        Member guest = new Member(102L, "일행");
+        Member guest = new Member(102L, "일행", 1);
         em.persist(guest);
-        em.persist(new PartyMembership(party, guest, guest.getNickname(), false));
+        em.persist(new PartyMembership(party, guest, false));
         Instant filledAt = party.getCreatedAt().plusSeconds(1);
         party.recordFirstFull(filledAt);
         em.flush();
@@ -150,9 +144,9 @@ class PostgresMappingTest {
 
         Party locked = parties.findByIdForUpdate(original.getId()).orElseThrow();
         assertThat(locked.getVersion()).isZero();
-        Member guest = new Member(102L, "일행");
+        Member guest = new Member(102L, "일행", 1);
         em.persist(guest);
-        em.persist(new PartyMembership(locked, guest, guest.getNickname(), false));
+        em.persist(new PartyMembership(locked, guest, false));
         parties.incrementVersionForRosterChange(locked);
         em.flush();
         assertThat(locked.getVersion()).isOne();
@@ -168,11 +162,12 @@ class PostgresMappingTest {
         em.persist(concert);
         Showtime showtime = new Showtime(concert, now.plusSeconds(3600), null);
         em.persist(showtime);
-        Member host = new Member(101L, "팟장");
+        Member host = new Member(101L, "팟장", 3);
         em.persist(host);
 
         Party party = parties.save(Party.builder()
                 .showtime(showtime)
+                .creator(host)
                 .direction(PartyDirection.FROM_VENUE)
                 .capacity(capacity)
                 .origin("공연장")
@@ -181,7 +176,7 @@ class PostgresMappingTest {
                 .recruitmentClosesAt(now.plusSeconds(3600))
                 .genderPolicy(GenderPolicy.ANY)
                 .build());
-        PartyMembership membership = new PartyMembership(party, host, host.getNickname(), true);
+        PartyMembership membership = new PartyMembership(party, host, true);
         em.persist(membership);
         return membership;
     }

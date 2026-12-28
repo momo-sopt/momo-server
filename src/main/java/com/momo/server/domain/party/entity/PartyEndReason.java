@@ -4,6 +4,5 @@ public enum PartyEndReason {
     NO_COMPANION,
     LEFT_ALONE,
     SOLO_DEPARTURE,
-    HOST_DELETED,
-    SWITCHED
+    HOST_DELETED
 }
