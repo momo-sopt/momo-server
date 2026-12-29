@@ -35,8 +35,8 @@ class KopisClientTest {
     void fetchesAllPagesAndRequestsEachDomesticConcertOnce() {
         String item = "<db><mt20id>PF123</mt20id><area>서울특별시</area></db>";
         when(http.<byte[]>sendAsync(any(), any()))
-                .thenAnswer(call -> xml("<dbs>" + item.repeat(100) + "</dbs>"))
-                .thenAnswer(call -> xml("<dbs>" + item + "<db><mt20id>PF456</mt20id><area/></db></dbs>"))
+                .thenAnswer(call -> xml("<dbs>" + item.repeat(99) + "<db><mt20id>PF456</mt20id></db></dbs>"))
+                .thenAnswer(call -> xml("<dbs><db><mt20id>PF123</mt20id></db><db><mt20id>PF456</mt20id></db></dbs>"))
                 .thenAnswer(call -> xml("""
                         <dbs><db>
                           <mt20id>PF123</mt20id><prfnm>A &amp; B</prfnm><fcltynm>공연장</fcltynm>
@@ -45,9 +45,10 @@ class KopisClientTest {
                         </db></dbs>
                         """));
 
-        var concerts = client.fetchMonth(JANUARY);
+        var result = client.fetchMonth(JANUARY);
 
-        assertThat(concerts).singleElement().satisfies(concert -> {
+        assertThat(result.excludedByReason()).hasSize(1).containsEntry("지역 누락", 1);
+        assertThat(result.concerts()).singleElement().satisfies(concert -> {
             assertThat(concert.title()).isEqualTo("A & B");
             assertThat(concert.posterUrl()).isNull();
             assertThat(concert.starts()).containsExactly(Instant.parse("2027-01-01T10:00:00Z"));
@@ -67,7 +68,9 @@ class KopisClientTest {
     @ValueSource(strings = {"<dbs/>", "<dbs><db><returncode>04</returncode></db></dbs>"})
     void handlesEmptyResponses(String body) {
         when(http.<byte[]>sendAsync(any(), any())).thenAnswer(call -> xml(body));
-        assertThat(client.fetchMonth(JANUARY)).isEmpty();
+        var result = client.fetchMonth(JANUARY);
+        assertThat(result.concerts()).isEmpty();
+        assertThat(result.excludedCount()).isZero();
     }
 
     @ParameterizedTest
@@ -130,8 +133,35 @@ class KopisClientTest {
                           <dtguidance>금요일(19:00), HOL(example)</dtguidance></db></dbs>
                         """));
 
-        assertThat(client.fetchMonth(JANUARY)).isEmpty();
+        var result = client.fetchMonth(JANUARY);
+        assertThat(result.concerts()).isEmpty();
+        assertThat(result.excludedByReason()).containsEntry("공휴일(HOL) 일정", 1);
         assertThat(output.getAll()).contains("2027-01", "PF1", "HOL").doesNotContain("example");
+    }
+
+    @Test
+    void countsOneReasonPerExcludedConcertAndResetsForNextMonth() {
+        String items = "<db><mt20id>PF1</mt20id><area>서울</area></db>";
+        when(http.<byte[]>sendAsync(any(), any()))
+                .thenAnswer(call -> xml("<dbs>" + items + items.replace("PF1", "PF2")
+                        + items.replace("PF1", "PF3") + items.replace("PF1", "PF4")
+                        + items.replace("PF1", "PF5") + "</dbs>"))
+                .thenAnswer(call -> xml("<dbs/>"))
+                .thenAnswer(call -> xml("<dbs/>"))
+                .thenAnswer(call -> xml("<dbs><db><mt20id>PF3</mt20id></db></dbs>"))
+                .thenAnswer(call -> xml("<dbs><db><mt20id>PF4</mt20id><prfnm>공연</prfnm></db></dbs>"))
+                .thenAnswer(call -> xml("""
+                        <dbs><db><mt20id>PF5</mt20id><prfnm>공연</prfnm><fcltynm>공연장</fcltynm></db></dbs>
+                        """))
+                .thenAnswer(call -> xml("<dbs/>"));
+
+        var result = client.fetchMonth(JANUARY);
+
+        assertThat(result.excludedCount()).isEqualTo(5);
+        assertThat(result.excludedByReason()).containsEntry("상세 정보 없음", 2)
+                .containsEntry("공연명 누락", 1).containsEntry("공연장 누락", 1)
+                .containsEntry("해당 월에 해석 가능한 회차 없음", 1);
+        assertThat(client.fetchMonth(JANUARY.plusMonths(1)).excludedByReason()).isEmpty();
     }
 
     @SuppressWarnings("unchecked")

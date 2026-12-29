@@ -15,9 +15,9 @@ import java.time.Duration;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -53,13 +53,19 @@ public class KopisClient implements AutoCloseable {
                 URLEncoder.encode(apiKey.strip(), StandardCharsets.UTF_8));
     }
 
-    public List<KopisConcert> fetchMonth(YearMonth month) {
+    public KopisMonth fetchMonth(YearMonth month) {
         List<KopisConcert> concerts = new ArrayList<>();
+        Map<String, Integer> excludedByReason = new LinkedHashMap<>();
         int showtimes = 0;
-        for (String id : concertIds(month)) {
+        for (var entry : hasAreaByConcertId(month).entrySet()) {
+            String id = entry.getKey();
+            if (!entry.getValue()) {
+                exclude(month, id, "지역 누락", excludedByReason);
+                continue;
+            }
             List<Element> rows = request("/" + id, "");
             if (rows.isEmpty()) {
-                log.info("KOPIS {} 공연 {} 제외, 상세 정보 없음", month, id);
+                exclude(month, id, "상세 정보 없음", excludedByReason);
                 continue;
             }
             Element row = rows.getFirst();
@@ -69,14 +75,14 @@ public class KopisClient implements AutoCloseable {
             String title = text(row, "prfnm");
             String venue = text(row, "fcltynm");
             if (title.isEmpty() || venue.isEmpty()) {
-                log.info("KOPIS {} 공연 {} 제외, {} 누락", month, id, title.isEmpty() ? "공연명" : "공연장");
+                exclude(month, id, title.isEmpty() ? "공연명 누락" : "공연장 누락", excludedByReason);
                 continue;
             }
             String guidance = text(row, "dtguidance");
             var starts = KopisSchedule.starts(month, text(row, "prfpdfrom"), text(row, "prfpdto"), guidance);
             if (starts.isEmpty()) {
-                log.info("KOPIS {} 공연 {} 제외, {}", month, id,
-                        guidance.contains("HOL") ? "공휴일(HOL) 일정" : "해당 월에 해석 가능한 회차 없음");
+                String reason = guidance.contains("HOL") ? "공휴일(HOL) 일정" : "해당 월에 해석 가능한 회차 없음";
+                exclude(month, id, reason, excludedByReason);
                 continue;
             }
             showtimes += starts.size();
@@ -87,13 +93,18 @@ public class KopisClient implements AutoCloseable {
             concerts.add(new KopisConcert(id, title, venue, poster.isEmpty() ? null : poster,
                     starts, KopisSchedule.runtime(text(row, "prfruntime"))));
         }
-        return concerts;
+        return new KopisMonth(concerts, excludedByReason);
     }
 
-    private Set<String> concertIds(YearMonth month) {
+    private static void exclude(YearMonth month, String id, String reason, Map<String, Integer> excludedByReason) {
+        excludedByReason.merge(reason, 1, Integer::sum);
+        log.info("KOPIS {} 공연 {} 제외, {}", month, id, reason);
+    }
+
+    private Map<String, Boolean> hasAreaByConcertId(YearMonth month) {
         String period = "&stdate=" + month.atDay(1).format(DateTimeFormatter.BASIC_ISO_DATE)
                 + "&eddate=" + month.atEndOfMonth().format(DateTimeFormatter.BASIC_ISO_DATE);
-        Set<String> ids = new LinkedHashSet<>();
+        Map<String, Boolean> hasArea = new LinkedHashMap<>();
         for (int page = 1; page <= 999; page++) {
             List<Element> rows = request("", period + "&shcate=CCCD&rows=" + PAGE_SIZE + "&cpage=" + page);
             for (Element row : rows) {
@@ -102,17 +113,14 @@ public class KopisClient implements AutoCloseable {
                 if (!id.matches("PF[0-9]{1,192}")) {
                     throw new KopisDataException("KOPIS 공연 ID 형식 오류");
                 }
-                if (text(row, "area").isEmpty()) {
-                    log.info("KOPIS {} 공연 {} 제외, 지역 누락", month, id);
-                    continue;
-                }
-                ids.add(id);
-                if (ids.size() > MAX_MONTHLY_CONCERTS) {
+                // 여러 페이지에 같은 공연이 있어도 한 번만 집계하고, 지역이 있는 항목을 우선한다.
+                hasArea.merge(id, !text(row, "area").isEmpty(), Boolean::logicalOr);
+                if (hasArea.size() > MAX_MONTHLY_CONCERTS) {
                     throw new KopisDataException("KOPIS 월별 공연 수 초과");
                 }
             }
             if (rows.size() < PAGE_SIZE) {
-                return ids;
+                return hasArea;
             }
         }
         throw new KopisDataException("KOPIS 페이지 범위 초과");

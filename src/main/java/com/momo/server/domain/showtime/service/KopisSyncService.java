@@ -2,7 +2,6 @@ package com.momo.server.domain.showtime.service;
 
 import com.momo.server.domain.showtime.repository.ConcertSyncRepository;
 import com.momo.server.infrastructure.kopis.KopisClient;
-import com.momo.server.infrastructure.kopis.KopisConcert;
 import com.momo.server.infrastructure.kopis.KopisDataException;
 import java.sql.SQLException;
 import java.time.YearMonth;
@@ -29,6 +28,7 @@ import org.springframework.transaction.TransactionException;
 @Import({KopisClient.class, ConcertSyncRepository.class})
 public class KopisSyncService {
 
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private final KopisClient client;
     private final ConcertSyncRepository repository;
 
@@ -41,7 +41,7 @@ public class KopisSyncService {
             log.error("KOPIS_SYNC_MONTH 설정 오류, YYYY-MM 형식의 유효한 연월을 입력하세요.");
             return;
         }
-        YearMonth current = YearMonth.now(ZoneId.of("Asia/Seoul"));
+        YearMonth current = YearMonth.now(SEOUL);
         var months = targetMonth.isBlank()
                 ? List.of(current, current.plusMonths(1))
                 : List.of(YearMonth.parse(targetMonth));
@@ -63,9 +63,15 @@ public class KopisSyncService {
     }
 
     public void syncMonth(YearMonth month) {
-        List<KopisConcert> concerts = client.fetchMonth(month);
-        repository.upsertAll(concerts);
-        int showtimes = concerts.stream().mapToInt(c -> c.starts().size()).sum();
-        log.info("KOPIS {} 동기화 완료, 공연 {}건, 회차 {}건", month, concerts.size(), showtimes);
+        var result = client.fetchMonth(month);
+        var from = month.atDay(1).atStartOfDay(SEOUL);
+        var missing = repository.upsertAndFindMissing(result.concerts(), from.toInstant(), from.plusMonths(1).toInstant());
+        for (var showtime : missing) {
+            log.warn("KOPIS {} 수집 결과에서 기존 회차 누락, concertId={}, showtimeId={}, startsAt={}",
+                    month, showtime.concertId(), showtime.showtimeId(), showtime.startsAt().atZone(SEOUL).toOffsetDateTime());
+        }
+        int showtimes = result.concerts().stream().mapToInt(c -> c.starts().size()).sum();
+        log.info("KOPIS {} 동기화 완료, 공연 {}건, 회차 {}건, 제외 공연 {}건, 사유별 {}",
+                month, result.concerts().size(), showtimes, result.excludedCount(), result.excludedByReason());
     }
 }
