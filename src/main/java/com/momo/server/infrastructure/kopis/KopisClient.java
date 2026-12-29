@@ -147,14 +147,15 @@ public class KopisClient implements AutoCloseable {
     }
 
     byte[] receive(HttpRequest request) throws InterruptedException {
-        var pending = http.sendAsync(request, info -> limitedBody());
+        var pending = http.sendAsync(request, info -> {
+            if (info.statusCode() != 200) {
+                throw new KopisHttpException(info.statusCode());
+            }
+            return limitedBody();
+        });
         try {
             // Java 21의 요청 타임아웃은 헤더 이후 본문 수신을 보장하지 않는다.
-            var response = pending.get(request.timeout().orElseThrow().toMillis(), TimeUnit.MILLISECONDS);
-            if (response.statusCode() != 200) {
-                throw new IllegalStateException("KOPIS HTTP " + response.statusCode());
-            }
-            return response.body();
+            return pending.get(request.timeout().orElseThrow().toMillis(), TimeUnit.MILLISECONDS).body();
         } catch (InterruptedException e) {
             pending.cancel(true);
             throw e;
@@ -162,12 +163,21 @@ public class KopisClient implements AutoCloseable {
             pending.cancel(true);
             throw new IllegalStateException("KOPIS 응답 시간 초과");
         } catch (ExecutionException e) {
+            if (e.getCause() instanceof KopisHttpException failure) {
+                throw failure;
+            }
             if (e.getCause() instanceof KopisDataException invalid) {
                 throw invalid;
             }
             // 요청 주소와 원문에는 인증키가 포함될 수 있다.
             throw new IllegalStateException(e.getCause() instanceof HttpTimeoutException
                     ? "KOPIS 응답 시간 초과" : "KOPIS 통신 실패");
+        }
+    }
+
+    private static final class KopisHttpException extends IllegalStateException {
+        private KopisHttpException(int status) {
+            super("KOPIS HTTP " + status);
         }
     }
 

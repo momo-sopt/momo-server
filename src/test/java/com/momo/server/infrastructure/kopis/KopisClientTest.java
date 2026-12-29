@@ -167,7 +167,6 @@ class KopisClientTest {
     @SuppressWarnings("unchecked")
     private CompletableFuture<HttpResponse<byte[]>> xml(String xml) {
         HttpResponse<byte[]> response = mock(HttpResponse.class);
-        when(response.statusCode()).thenReturn(200);
         when(response.body()).thenReturn(xml.getBytes(StandardCharsets.UTF_8));
         return CompletableFuture.completedFuture(response);
     }

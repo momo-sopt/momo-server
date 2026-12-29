@@ -21,22 +21,35 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class KopisResponseTest {
 
+    @ParameterizedTest
+    @ValueSource(ints = {401, 503})
+    void treatsOversizedErrorResponsesAsHttpFailures(int status) {
+        byte[] oversized = new byte[KopisClient.MAX_RESPONSE_BYTES + 1];
+        assertThatThrownBy(() -> receiveChunked(status, oversized))
+                .isInstanceOf(IllegalStateException.class).isNotInstanceOf(KopisDataException.class)
+                .hasMessage("KOPIS HTTP " + status).hasNoCause();
+    }
+
     @Test
     void acceptsChunkedBodyAtTheLimit() throws Exception {
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         byte[] body = new byte[KopisClient.MAX_RESPONSE_BYTES];
         body[body.length - 1] = 42;
+        assertThat(receiveChunked(200, body)).isEqualTo(body);
+    }
+
+    private byte[] receiveChunked(int status, byte[] body) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             try (exchange) {
-                exchange.sendResponseHeaders(200, 0);
+                exchange.sendResponseHeaders(status, 0);
                 exchange.getResponseBody().write(body);
             }
         });
         server.start();
         try (var client = new KopisClient("example")) {
-            var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/?service=example");
             var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(3)).build();
-            assertThat(client.receive(request)).isEqualTo(body);
+            return client.receive(request);
         } finally {
             server.stop(0);
         }
