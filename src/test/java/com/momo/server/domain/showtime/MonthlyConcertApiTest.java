@@ -77,6 +77,22 @@ class MonthlyConcertApiTest {
     }
 
     @Test
+    void rejectsYearMonthProvidedOnlyInHeader() throws Exception {
+        mvc.perform(get("/v1/concerts").header("yearMonth", "2027-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MISSING_YEAR_MONTH"));
+        verifyNoInteractions(showtimes);
+    }
+
+    @Test
+    void rejectsInvalidYearMonthQueryEvenWithValidHeader() throws Exception {
+        mvc.perform(get("/v1/concerts").queryParam("yearMonth", "2027-13").header("yearMonth", "2027-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_YEAR_MONTH"));
+        verifyNoInteractions(showtimes);
+    }
+
+    @Test
     void rejectsMissingYearMonth() throws Exception {
         mvc.perform(get("/v1/concerts"))
                 .andExpect(status().isBadRequest())

@@ -8,7 +8,7 @@ import com.momo.server.global.dto.CommonResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -19,7 +19,9 @@ public class MonthlyConcertController implements MonthlyConcertApi {
 
     @Override
     @GetMapping(value = "/v1/concerts", produces = MediaType.APPLICATION_JSON_VALUE)
-    public CommonResponse<MonthlyConcertResponse> readConcerts(@ModelAttribute MonthlyConcertRequest request) {
+    public CommonResponse<MonthlyConcertResponse> readConcerts(
+            @RequestParam(name = "yearMonth", required = false) String yearMonth) {
+        var request = new MonthlyConcertRequest(yearMonth);
         return CommonResponse.success(ShowtimeSuccessCode.CONCERTS_FOUND,
                 monthlyConcertService.readConcerts(request.parseYearMonth()));
     }
