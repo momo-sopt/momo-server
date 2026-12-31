@@ -177,4 +177,14 @@ class MonthlyConcertApiTest {
                 .andExpect(jsonPath("$.message").value("오류가 발생했습니다. 다시 시도해 주세요."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
-}
+    @ParameterizedTest
+    @ValueSource(strings = {"57P01", "57P02", "57P03", "23505"})
+    void classifiesJpaDatabaseFailuresBySqlState(String sqlState) throws Exception {
+        var cause = new SQLException("private-value", sqlState);
+        var failure = new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(cause));
+        when(showtimes.findWithConcertInPeriod(any(), any())).thenThrow(failure);
+        boolean unavailable = sqlState.startsWith("57P");
+        mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
+                .andExpect(status().is(unavailable ? 503 : 500))
+                .andExpect(jsonPath("$.code").value(unavailable ? "SERVICE_UNAVAILABLE" : "INTERNAL_SERVER_ERROR"));
+    }}

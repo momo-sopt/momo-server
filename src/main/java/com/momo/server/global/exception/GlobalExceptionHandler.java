@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -47,6 +48,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(CommonResponse.error(GlobalErrorCode.SERVICE_UNAVAILABLE));
     }
 
+    @ExceptionHandler(JpaSystemException.class)
+    public ResponseEntity<CommonResponse<?>> handleJpaSystemException(JpaSystemException e) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = e; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof SQLException sql
+                    && ("57P01".equals(sql.getSQLState()) || "57P02".equals(sql.getSQLState()) || "57P03".equals(sql.getSQLState()))) {
+                return ResponseEntity.status(GlobalErrorCode.SERVICE_UNAVAILABLE.getStatus())
+                        .body(logUnavailable(e));
+            }
+        }
+        return handleException(e);
+    }
+
+    private CommonResponse<Void> logUnavailable(Exception e) {
+        log.error("Database unavailable: {}", failureTrace(e));
+        return CommonResponse.error(GlobalErrorCode.SERVICE_UNAVAILABLE);
+    }
     // 500 예외에도 SQL이나 개인정보가 포함될 수 있어 원인 체인 전체에서 메시지를 제외한다.
     private static String failureTrace(Throwable failure) {
         StringBuilder trace = new StringBuilder();
