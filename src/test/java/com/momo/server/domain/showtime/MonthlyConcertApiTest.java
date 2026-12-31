@@ -81,10 +81,19 @@ class MonthlyConcertApiTest {
         var state = org.mockito.Mockito.mock(ConcertSyncStatus.class);
         when(state.getLastSuccessAt()).thenReturn(Instant.parse("2026-01-01T00:00:00Z"));
         when(syncStatuses.findById("2027-01")).thenReturn(Optional.of(state));
+        Instant start = Instant.parse("2026-12-31T15:00:00Z");
+        Instant end = Instant.parse("2027-01-31T15:00:00Z");
+        Concert concert = new Concert("겨울 공연", "올림픽홀", null, "internal");
+        when(showtimes.findWithConcertInPeriod(start, end))
+                .thenReturn(List.of(new Showtime(concert, start, start.plusSeconds(3600))));
         for (String stateName : List.of("IN_PROGRESS", "FAILED")) {
             when(state.getStatus()).thenReturn(stateName);
             mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("CONCERTS_FOUND"))
+                    .andExpect(jsonPath("$.data.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.items[0].title").value("겨울 공연"))
+                    .andExpect(jsonPath("$.data.items[0].startsAt").value("2027-01-01T00:00:00+09:00"));
         }
     }
     @Test
