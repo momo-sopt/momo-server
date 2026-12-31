@@ -2,6 +2,7 @@ package com.momo.server.domain.showtime;
 
 import com.momo.server.domain.showtime.repository.ConcertSyncRepository;
 import com.momo.server.domain.showtime.service.KopisSyncService;
+import com.momo.server.global.config.SchedulingConfig;
 import com.momo.server.infrastructure.kopis.KopisClient;
 import com.momo.server.infrastructure.kopis.KopisDataException;
 import com.momo.server.infrastructure.kopis.KopisMonth;
@@ -16,9 +17,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +43,15 @@ class KopisSyncServiceTest {
     @BeforeEach
     void setUp() {
         when(client.fetchMonth(any())).thenReturn(new KopisMonth(List.of(), Map.of()));
+    }
+
+    @Test
+    void keepsSchedulingEnabledWhenKopisSyncIsDisabled() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(SchedulingConfig.class, KopisSyncService.class)
+                .withPropertyValues("KOPIS_API_KEY=example", "kopis.sync.enabled=false")
+                .run(context -> assertThat(context).doesNotHaveBean(KopisSyncService.class)
+                        .hasSingleBean(ScheduledAnnotationBeanPostProcessor.class));
     }
 
     @Test

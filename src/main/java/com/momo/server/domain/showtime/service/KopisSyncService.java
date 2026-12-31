@@ -14,7 +14,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
@@ -22,7 +21,6 @@ import org.springframework.transaction.TransactionException;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@EnableScheduling
 @ConditionalOnProperty(name = "KOPIS_API_KEY")
 @ConditionalOnProperty(name = "kopis.sync.enabled", havingValue = "true", matchIfMissing = true)
 @Import({KopisClient.class, ConcertSyncRepository.class})

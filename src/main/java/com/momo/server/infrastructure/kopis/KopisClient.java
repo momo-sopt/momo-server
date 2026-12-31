@@ -135,7 +135,14 @@ public class KopisClient implements AutoCloseable {
             Thread.sleep(100);
             HttpRequest request = HttpRequest.newBuilder(URI.create(URL + path + "?service=" + key + query))
                     .timeout(Duration.ofSeconds(10)).GET().build();
-            return parse(receive(request), path.isEmpty() ? PAGE_SIZE : 1);
+            byte[] body;
+            try {
+                body = receive(request);
+            } catch (KopisTransportException e) {
+                Thread.sleep(500);
+                body = receive(request);
+            }
+            return parse(body, path.isEmpty() ? PAGE_SIZE : 1);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("KOPIS 동기화 중단");
@@ -161,7 +168,7 @@ public class KopisClient implements AutoCloseable {
             throw e;
         } catch (TimeoutException e) {
             pending.cancel(true);
-            throw new IllegalStateException("KOPIS 응답 시간 초과");
+            throw new KopisTransportException("KOPIS 응답 시간 초과");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof KopisHttpException failure) {
                 throw failure;
@@ -170,8 +177,17 @@ public class KopisClient implements AutoCloseable {
                 throw invalid;
             }
             // 요청 주소와 원문에는 인증키가 포함될 수 있다.
-            throw new IllegalStateException(e.getCause() instanceof HttpTimeoutException
-                    ? "KOPIS 응답 시간 초과" : "KOPIS 통신 실패");
+            if (e.getCause() instanceof IOException io) {
+                throw new KopisTransportException(io instanceof HttpTimeoutException
+                        ? "KOPIS 응답 시간 초과" : "KOPIS 통신 실패");
+            }
+            throw new IllegalStateException("KOPIS 요청 실패");
+        }
+    }
+
+    private static final class KopisTransportException extends IllegalStateException {
+        private KopisTransportException(String message) {
+            super(message);
         }
     }
 

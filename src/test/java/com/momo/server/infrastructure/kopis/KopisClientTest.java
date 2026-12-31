@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -83,6 +84,24 @@ class KopisClientTest {
         assertThatThrownBy(() -> client.fetchMonth(JANUARY))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageNotContaining("example").hasNoCause();
+        verify(http).sendAsync(any(), any());
+    }
+
+    @Test
+    void retriesOnlyTheTimedOutDetailRequest() {
+        when(http.<byte[]>sendAsync(any(), any()))
+                .thenAnswer(call -> xml("<dbs><db><mt20id>PF1</mt20id><area>서울</area></db></dbs>"))
+                .thenReturn(CompletableFuture.failedFuture(new HttpTimeoutException("service=example")))
+                .thenAnswer(call -> xml("<dbs/>"));
+
+        var result = client.fetchMonth(JANUARY);
+
+        assertThat(result.excludedByReason()).containsEntry("상세 정보 없음", 1);
+        var requests = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(http, times(3)).sendAsync(requests.capture(), any());
+        var calls = requests.getAllValues();
+        assertThat(calls.get(1).uri().getPath()).endsWith("/PF1");
+        assertThat(calls.getLast().uri()).isEqualTo(calls.get(1).uri());
     }
 
     @Test
@@ -91,6 +110,7 @@ class KopisClientTest {
         assertThatThrownBy(() -> client.fetchMonth(JANUARY))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageNotContaining("example").hasNoCause();
+        verify(http, times(2)).sendAsync(any(), any());
     }
 
     @Test
