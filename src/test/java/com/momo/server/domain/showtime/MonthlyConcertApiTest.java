@@ -178,13 +178,16 @@ class MonthlyConcertApiTest {
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
     @ParameterizedTest
-    @ValueSource(strings = {"57P01", "57P02", "57P03", "23505"})
+    @ValueSource(strings = {"57P01", "57P02", "57P03", "23505", "58000"})
     void classifiesJpaDatabaseFailuresBySqlState(String sqlState) throws Exception {
         var cause = new SQLException("private-value", sqlState);
-        var failure = new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(cause));
+        var hibernateFailure = new org.hibernate.exception.GenericJDBCException("private-query", cause);
+        var failure = new org.springframework.orm.jpa.vendor.HibernateJpaDialect().translateExceptionIfPossible(hibernateFailure);
+        assertThat(failure).isInstanceOf(org.springframework.orm.jpa.JpaSystemException.class);
         when(showtimes.findWithConcertInPeriod(any(), any())).thenThrow(failure);
         boolean unavailable = sqlState.startsWith("57P");
         mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
                 .andExpect(status().is(unavailable ? 503 : 500))
                 .andExpect(jsonPath("$.code").value(unavailable ? "SERVICE_UNAVAILABLE" : "INTERNAL_SERVER_ERROR"));
-    }}
+    }
+}
