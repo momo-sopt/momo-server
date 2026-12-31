@@ -3,9 +3,12 @@ package com.momo.server;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("dev")
 @NoDatabaseSpringBootTest
 @AutoConfigureMockMvc
+@Import(SwaggerTestController.class)
 class SwaggerConfigTest {
 
     @Autowired
@@ -46,5 +50,37 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"))
                 .andExpect(jsonPath("$.security").doesNotExist());
+    }
+
+    @Test
+    void documentsInterfaceExceptionsByStatusAndMatchesActualError(@Autowired ObjectMapper mapper) throws Exception {
+        String responses = "$.paths['/test/pages'].get.responses";
+        String badRequest = responses + "['400'].content['application/json']";
+        String serverError = responses + "['500'].content['application/json']";
+        var docs = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(responses + "['200'].description").value("조회 성공"))
+                .andExpect(jsonPath(badRequest + ".schema.properties.code").exists())
+                .andExpect(jsonPath(badRequest + ".examples.length()").value(2))
+                .andExpect(jsonPath(badRequest + ".examples.INVALID_PAGE_SIZE.value.code").value("INVALID_PAGE_SIZE"))
+                .andExpect(jsonPath(responses + "['500'].description").value("서버 오류"))
+                .andExpect(jsonPath(serverError + ".example").doesNotHaveJsonPath())
+                .andExpect(jsonPath(serverError + ".examples.default.value.message").value("기존 예시"))
+                .andExpect(jsonPath(serverError + ".examples.INTERNAL_SERVER_ERROR.value.status").value(500))
+                .andReturn().getResponse();
+
+        var actual = mvc.perform(get("/test/pages")).andExpect(status().isBadRequest()).andReturn().getResponse();
+        var example = mapper.readTree(docs.getContentAsByteArray()).at(
+                "/paths/~1test~1pages/get/responses/400/content/application~1json/examples/INVALID_PAGE/value");
+        assertThat(example).isEqualTo(mapper.readTree(actual.getContentAsByteArray()));
+    }
+
+    @Test
+    void keepsExplicitExampleWhenItsNameMatchesTheErrorCode() throws Exception {
+        String examples = "$.paths['/test/explicit'].get.responses['400'].content['application/json'].examples";
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(examples + ".INVALID_PAGE.value.message").value("직접 작성한 예시"))
+                .andExpect(jsonPath(examples + ".INVALID_PAGE_SIZE.value.status").value(400));
     }
 }
