@@ -3,6 +3,9 @@ package com.momo.server.domain.showtime.controller;
 import com.momo.server.domain.showtime.dto.response.MonthlyConcertResponse;
 import com.momo.server.domain.showtime.exception.InvalidYearMonthException;
 import com.momo.server.domain.showtime.exception.MissingYearMonthException;
+import com.momo.server.domain.showtime.exception.SyncNotStartedException;
+import com.momo.server.domain.showtime.exception.SyncInProgressException;
+import com.momo.server.domain.showtime.exception.SyncFailedException;
 import com.momo.server.global.annotation.ApiExceptions;
 import com.momo.server.global.dto.CommonResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,7 +27,8 @@ public interface MonthlyConcertApi {
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "연월 누락 또는 잘못된 연월",
             content = @Content(schema = @Schema(implementation = CommonResponse.class)))
-    @ApiExceptions({MissingYearMonthException.class, InvalidYearMonthException.class})
+    @ApiExceptions({MissingYearMonthException.class, InvalidYearMonthException.class,
+            SyncNotStartedException.class, SyncInProgressException.class, SyncFailedException.class})
     @ApiResponse(responseCode = "503", description = "일시적인 서비스 장애",
             content = @Content(schema = @Schema(implementation = CommonResponse.class),
                     examples = @ExampleObject(value = """

@@ -3,6 +3,8 @@ package com.momo.server.domain.showtime.repository;
 import com.momo.server.infrastructure.kopis.KopisConcert;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,8 +23,23 @@ public class ConcertSyncRepository {
     public record MissingShowtime(long concertId, long showtimeId, Instant startsAt) {
     }
 
+    public void markInProgress(String month) {
+        jdbc.update("""
+                INSERT INTO concert_sync_status (year_month, status) VALUES (?, 'IN_PROGRESS')
+                ON CONFLICT (year_month) DO UPDATE SET status = 'IN_PROGRESS', updated_at = now()
+                """, month);
+    }
+
+    public void markFailed(String month) {
+        jdbc.update("""
+                INSERT INTO concert_sync_status (year_month, status) VALUES (?, 'FAILED')
+                ON CONFLICT (year_month) DO UPDATE SET status = 'FAILED', updated_at = now()
+                """, month);
+    }
+
     @Transactional
     public List<MissingShowtime> upsertAndFindMissing(List<KopisConcert> concerts, Instant from, Instant until) {
+        String month = YearMonth.from(from.atZone(ZoneId.of("Asia/Seoul"))).toString();
         Map<Long, Set<Instant>> startsByConcert = new HashMap<>();
         for (KopisConcert concert : concerts) {
             Long concertId = jdbc.queryForObject("""
@@ -43,22 +60,25 @@ public class ConcertSyncRepository {
                         """, concertId, Timestamp.from(start), end);
             }
         }
-        if (startsByConcert.isEmpty()) {
-            return List.of();
-        }
-
         List<MissingShowtime> missing = new ArrayList<>();
-        jdbc.query("""
-                SELECT concert_id, id, starts_at FROM showtimes
-                WHERE concert_id = ANY (?) AND canceled_at IS NULL
-                  AND starts_at >= ? AND starts_at < ?
-                """, row -> {
-            long concertId = row.getLong("concert_id");
-            Instant start = row.getTimestamp("starts_at").toInstant();
-            if (!startsByConcert.get(concertId).contains(start)) {
-                missing.add(new MissingShowtime(concertId, row.getLong("id"), start));
-            }
-        }, new SqlArrayValue("bigint", startsByConcert.keySet().toArray()), Timestamp.from(from), Timestamp.from(until));
+        if (!startsByConcert.isEmpty()) {
+            jdbc.query("""
+                    SELECT concert_id, id, starts_at FROM showtimes
+                    WHERE concert_id = ANY (?) AND canceled_at IS NULL
+                      AND starts_at >= ? AND starts_at < ?
+                    """, row -> {
+                long concertId = row.getLong("concert_id");
+                Instant start = row.getTimestamp("starts_at").toInstant();
+                if (!startsByConcert.get(concertId).contains(start)) {
+                    missing.add(new MissingShowtime(concertId, row.getLong("id"), start));
+                }
+            }, new SqlArrayValue("bigint", startsByConcert.keySet().toArray()), Timestamp.from(from), Timestamp.from(until));
+        }
+        jdbc.update("""
+                INSERT INTO concert_sync_status (year_month, status, last_success_at)
+                VALUES (?, 'SUCCESS', now())
+                ON CONFLICT (year_month) DO UPDATE SET status = 'SUCCESS', last_success_at = now(), updated_at = now()
+                """, month);
         return missing;
     }
 }

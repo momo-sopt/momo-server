@@ -61,15 +61,25 @@ public class KopisSyncService {
     }
 
     public void syncMonth(YearMonth month) {
-        var result = client.fetchMonth(month);
-        var from = month.atDay(1).atStartOfDay(SEOUL);
-        var missing = repository.upsertAndFindMissing(result.concerts(), from.toInstant(), from.plusMonths(1).toInstant());
-        for (var showtime : missing) {
-            log.warn("KOPIS {} 수집 결과에서 기존 회차 누락, concertId={}, showtimeId={}, startsAt={}",
-                    month, showtime.concertId(), showtime.showtimeId(), showtime.startsAt().atZone(SEOUL).toOffsetDateTime());
+        repository.markInProgress(month.toString());
+        try {
+            var result = client.fetchMonth(month);
+            var from = month.atDay(1).atStartOfDay(SEOUL);
+            var missing = repository.upsertAndFindMissing(result.concerts(), from.toInstant(), from.plusMonths(1).toInstant());
+            for (var showtime : missing) {
+                log.warn("KOPIS {} 수집 결과에서 기존 회차 누락, concertId={}, showtimeId={}, startsAt={}",
+                        month, showtime.concertId(), showtime.showtimeId(), showtime.startsAt().atZone(SEOUL).toOffsetDateTime());
+            }
+            int showtimes = result.concerts().stream().mapToInt(c -> c.starts().size()).sum();
+            log.info("KOPIS {} 동기화 완료, 공연 {}건, 회차 {}건, 제외 공연 {}건, 사유별 {}",
+                    month, result.concerts().size(), showtimes, result.excludedCount(), result.excludedByReason());
+        } catch (RuntimeException e) {
+            try {
+                repository.markFailed(month.toString());
+            } catch (RuntimeException statusFailure) {
+                log.error("KOPIS {} 동기화 실패 상태 저장 실패: {}", month, statusFailure.getClass().getSimpleName());
+            }
+            throw e;
         }
-        int showtimes = result.concerts().stream().mapToInt(c -> c.starts().size()).sum();
-        log.info("KOPIS {} 동기화 완료, 공연 {}건, 회차 {}건, 제외 공연 {}건, 사유별 {}",
-                month, result.concerts().size(), showtimes, result.excludedCount(), result.excludedByReason());
     }
 }

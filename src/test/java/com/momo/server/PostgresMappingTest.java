@@ -77,6 +77,7 @@ class PostgresMappingTest {
                 .setParameter(1, last.getId()).executeUpdate();
         em.clear();
 
+        em.createNativeQuery("INSERT INTO concert_sync_status (year_month, status, last_success_at) VALUES ('2026-12', 'SUCCESS', now())").executeUpdate();
         var items = monthlyConcertService.readConcerts(YearMonth.of(2026, 12)).items();
         assertThat(items).hasSize(2);
         assertThat(items.getFirst().concertId()).isEqualTo(concert.getId());
@@ -90,7 +91,7 @@ class PostgresMappingTest {
 
     @Test
     void appliesSchemaMigrations() {
-        for (String version : new String[]{"1", "2", "3", "4", "5"}) {
+        for (String version : new String[]{"1", "2", "3", "4", "5", "6"}) {
             Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = ?1")
                     .setParameter(1, version).getSingleResult();
             assertThat(success).isEqualTo(true);

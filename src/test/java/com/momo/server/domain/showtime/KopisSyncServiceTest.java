@@ -75,7 +75,8 @@ class KopisSyncServiceTest {
         service.sync();
 
         verify(client).fetchMonth(any());
-        verifyNoInteractions(repository);
+        verify(repository).markInProgress(any());
+        verify(repository).markFailed(any());
     }
 
     @Test
