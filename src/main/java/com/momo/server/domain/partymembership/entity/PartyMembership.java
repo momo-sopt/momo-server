@@ -74,9 +74,6 @@ public class PartyMembership {
     @Column(nullable = false, length = 16)
     private PartyDirection direction;
 
-    @Column(name = "display_name", nullable = false, columnDefinition = "text")
-    private String displayName;
-
     @ColumnDefault("false")
     @Column(name = "is_host", nullable = false)
     private boolean host;
@@ -103,10 +100,9 @@ public class PartyMembership {
     @Column(name = "last_read_message_id")
     private Long lastReadMessageId;
 
-    public PartyMembership(Party party, Member member, String displayName, boolean host) {
+    public PartyMembership(Party party, Member member, boolean host) {
         this.party = party;
         this.member = member;
-        this.displayName = displayName;
         this.host = host;
         this.showtimeId = party.getShowtime().getId();
         this.direction = party.getDirection();

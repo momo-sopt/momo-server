@@ -1,5 +1,6 @@
 package com.momo.server.domain.party.entity;
 
+import com.momo.server.domain.member.entity.Member;
 import com.momo.server.domain.showtime.entity.Showtime;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
@@ -40,8 +41,7 @@ import org.hibernate.annotations.OnDeleteAction;
                 @CheckConstraint(constraint = """
                         (status = 'FAILED' AND end_reason IS NOT NULL
                             AND end_reason IN ('NO_COMPANION', 'LEFT_ALONE', 'SOLO_DEPARTURE'))
-                        OR (status = 'DELETED' AND end_reason IS NOT NULL
-                            AND end_reason IN ('HOST_DELETED', 'SWITCHED'))
+                        OR (status = 'DELETED' AND end_reason IS NOT NULL AND end_reason = 'HOST_DELETED')
                         OR (status NOT IN ('FAILED', 'DELETED') AND end_reason IS NULL)
                         """)
         },
@@ -50,6 +50,7 @@ import org.hibernate.annotations.OnDeleteAction;
                 columnNames = {"id", "showtime_id", "direction"}
         ),
         indexes = {
+                @Index(name = "parties_creator_id_idx", columnList = "creator_id"),
                 @Index(name = "parties_showtime_id_direction_departure_at_idx", columnList = "showtime_id, direction, departure_at"),
                 @Index(name = "parties_status_recruitment_closes_at_idx", columnList = "status, recruitment_closes_at"),
                 @Index(name = "parties_status_departure_at_idx", columnList = "status, departure_at")
@@ -67,6 +68,11 @@ public class Party {
     @OnDelete(action = OnDeleteAction.RESTRICT)
     @JoinColumn(name = "showtime_id", nullable = false)
     private Showtime showtime;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @OnDelete(action = OnDeleteAction.RESTRICT)
+    @JoinColumn(name = "creator_id", nullable = false, updatable = false)
+    private Member creator;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -129,6 +135,7 @@ public class Party {
     @Builder
     private Party(
             Showtime showtime,
+            Member creator,
             PartyDirection direction,
             String origin,
             String destination,
@@ -141,6 +148,7 @@ public class Party {
             Instant recruitmentClosesAt
     ) {
         this.showtime = showtime;
+        this.creator = creator;
         this.direction = direction;
         this.origin = origin;
         this.destination = destination;

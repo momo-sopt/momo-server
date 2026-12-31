@@ -104,4 +104,17 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath(examples + ".INVALID_PAGE.value.message").value("직접 작성한 예시"))
                 .andExpect(jsonPath(examples + ".INVALID_PAGE_SIZE.value.status").value(400));
     }
+
+    @Test
+    void documentsInvalidNicknameAsBadRequest(@Autowired ObjectMapper mapper) throws Exception {
+        var actual = mvc.perform(get("/test/nickname").param("nickname", "민지 "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("INVALID_NICKNAME"))
+                .andReturn().getResponse();
+        var docs = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse();
+        var example = mapper.readTree(docs.getContentAsByteArray())
+                .at("/paths/~1test~1nickname/get/responses/400/content/application~1json/examples/INVALID_NICKNAME/value");
+        assertThat(example).isEqualTo(mapper.readTree(actual.getContentAsByteArray()));
+    }
 }
