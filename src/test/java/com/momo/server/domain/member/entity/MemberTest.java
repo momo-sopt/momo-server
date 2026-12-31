@@ -1,6 +1,8 @@
 package com.momo.server.domain.member.entity;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -16,12 +18,14 @@ class MemberTest {
         assertThat(new Member(2L, "작은 별", 1).getProfileImageId()).isEqualTo((short) 1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "\t", "\n\u3000", "\u200B", "\u00A0", " \u200B\t\u00A0", "일이삼사오육칠"})
+    void rejectsInvalidNicknames(String nickname) {
+        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, nickname, 1));
+    }
+
     @Test
-    void rejectsInvalidNicknamesAndImageCounts() {
-        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "   ", 1));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "\t", 1));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "\n\u3000", 1));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "일이삼사오육칠", 1));
+    void rejectsInvalidImageCounts() {
         assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "맑은 달", 0));
         assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, "맑은 달", 32768));
     }

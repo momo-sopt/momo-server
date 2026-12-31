@@ -57,7 +57,7 @@ class PostgresMappingTest {
 
     @Test
     void appliesSchemaMigrations() {
-        for (String version : new String[]{"1", "2", "3"}) {
+        for (String version : new String[]{"1", "2", "3", "4"}) {
             Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = ?1")
                     .setParameter(1, version).getSingleResult();
             assertThat(success).isEqualTo(true);
@@ -65,12 +65,22 @@ class PostgresMappingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "\t", " \n\u3000"})
+    @ValueSource(strings = {"", "\t", " \n\u3000", "\u200B", "\u00A0", " \u200B\t\u00A0"})
     void rejectsBlankNicknamesInDatabase(String nickname) {
         assertThatThrownBy(() -> em.createNativeQuery(
                 "INSERT INTO members (kakao_id, nickname, profile_image_id) VALUES (103, ?1, 1)")
                 .setParameter(1, nickname).executeUpdate())
                 .rootCause().hasMessageContaining("ck_members_nickname");
+    }
+
+    @Test
+    void preservesWhitespaceAroundVisibleCharacters() {
+        String nickname = "\u200B작은 별\u00A0";
+        Member member = new Member(103L, nickname, 1);
+        em.persist(member);
+        em.flush();
+        em.clear();
+        assertThat(em.find(Member.class, member.getId()).getNickname()).isEqualTo(nickname);
     }
 
     @Test

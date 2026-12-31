@@ -21,9 +21,9 @@ import org.hibernate.annotations.CreationTimestamp;
 @Table(
         name = "members",
         check = {
-                // DB 로케일에 관계없이 String.isBlank()와 같은 공백 범위를 사용한다.
+                // V4와 동일하게 Java 공백에 NBSP와 제로 폭 공백을 포함한다.
                 @CheckConstraint(name = "ck_members_nickname",
-                        constraint = "nickname ~ '[^\\u0009-\\u000D\\u001C-\\u0020\\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000]'"),
+                        constraint = "nickname ~ '[^\\u0009-\\u000D\\u001C-\\u0020\\u00A0\\u1680\\u2000-\\u2006\\u2008-\\u200B\\u2028\\u2029\\u205F\\u3000]'"),
                 @CheckConstraint(name = "ck_members_profile_image", constraint = "profile_image_id > 0"),
                 @CheckConstraint(constraint = "(verified_at IS NULL) = (gender IS NULL) AND (verified_at IS NULL) = (is_adult IS NULL)")
         }
@@ -61,7 +61,8 @@ public class Member {
     private Instant createdAt;
 
     public Member(Long kakaoId, String nickname, int profileImageCount) {
-        if (nickname == null || nickname.isBlank() || nickname.codePointCount(0, nickname.length()) > 6) {
+        if (nickname == null || nickname.codePointCount(0, nickname.length()) > 6
+                || nickname.codePoints().allMatch(c -> Character.isWhitespace(c) || c == 0x00A0 || c == 0x200B)) {
             throw new IllegalArgumentException("닉네임은 공백 포함 1~6자여야 합니다.");
         }
         if (profileImageCount < 1 || profileImageCount > Short.MAX_VALUE) {

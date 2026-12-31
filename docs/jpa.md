@@ -4,16 +4,49 @@
 
 ## Flyway로 스키마 준비
 
-`local`, `dev`, `prod` 모두 서버가 시작될 때 Flyway가 먼저 실행된다. 빈 스키마에는 [V1__init_schema.sql](../src/main/resources/db/migration/V1__init_schema.sql)이 업무 테이블 11개를 만든다. V2는 읽음 위치를 추가하고 [V3](../src/main/resources/db/migration/V3__update_member_profiles_and_party_creator.sql)는 프로필과 최초 개설자를 반영하고 자체 신고 테이블을 제거한다. 최종 업무 테이블은 10개다. 다음 실행부터는 각 DB의 `flyway_schema_history`에 기록된 적용 이력을 확인하고 새 버전만 순서대로 실행한다. 이후 Hibernate가 `ddl-auto=validate`로 엔티티 매핑을 검증한다.
+`local`, `dev`, `prod` 모두 서버가 시작될 때 Flyway가 먼저 실행된다. 빈 스키마에는 [V1__init_schema.sql](../src/main/resources/db/migration/V1__init_schema.sql)이 업무 테이블 11개를 만든다. V2는 읽음 위치를 추가하고 [V3](../src/main/resources/db/migration/V3__update_member_profiles_and_party_creator.sql)는 프로필과 최초 개설자를 반영하고 자체 신고 테이블을 제거한다. V4는 닉네임의 공백 검증을 강화한다. 최종 업무 테이블은 10개다. 다음 실행부터는 각 DB의 `flyway_schema_history`에 기록된 적용 이력을 확인하고 새 버전만 순서대로 실행한다. 이후 Hibernate가 `ddl-auto=validate`로 엔티티 매핑을 검증한다.
 
 - **로컬 개발** PostgreSQL에 빈 `momo` DB를 만들고 [환경변수 예시](../.env.example)를 참고해 접속 정보를 설정한다. `./gradlew bootRun` 또는 Windows에서 `.\gradlew.bat bootRun`을 실행한다. 별도로 SQL을 실행할 필요가 없다.
 - **개발·운영 서버** 개발 서버는 `SPRING_PROFILES_ACTIVE=dev`, 운영 서버는 `SPRING_PROFILES_ACTIVE=prod`로 실행한다. 두 프로필 모두 `.env`를 읽지 않는다. 각 서버에 서로 다른 DB의 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 주입한다. 마이그레이션은 각 DB에 독립적으로 적용되므로 배포 전에 연결 대상과 스키마 변경 권한을 확인한다.
 
-### V3 적용 전 확인
+### V3·V4 적용 전 확인
 
-- **회원** · 닉네임은 공백 포함 1~6자이며 공백만으로 만들 수 없다. 중복을 금지한다. 신규 가입 시 서버가 디자인 이미지 개수 N을 `Member` 생성자에 전달한다. `profile_image_id`는 1~N 중 한 번만 무작위로 정하고 다른 회원과 중복을 허용한다. 기존 회원의 번호는 1로 채운다.
-- **팟** · 기존 팟의 `creator_id`는 `joined_at`, `id` 순으로 첫 참여자를 사용한다. 최초 참여 이력이 손실된 팟이 없는지 확인한다. 참여 이력이 없으면 필수 FK를 채울 수 없어 적용이 중단된다. 일행 표시에는 회원의 닉네임과 프로필을 사용한다.
-- **이력 보호** · 쓰기를 중단한 뒤 DB를 백업하고 V3를 적용한다. 닉네임 제약 위반, 닉네임과 다른 참여 표시명, 자체 신고나 신고 요청 결과, 과거 자동 전환 이력이 있으면 V3는 변경을 중단한다. 원본을 보존한 뒤 처리 방침을 확정하고 재시도한다.
+- **회원** · 일행 표시에는 회원의 닉네임과 프로필을 사용한다. 닉네임은 공백 포함 1~6자이며 공백만으로 만들 수 없다. 중복을 금지한다. 신규 가입 시 서버가 디자인 이미지 개수 N을 `Member` 생성자에 전달한다. `profile_image_id`는 1~N 중 한 번만 무작위로 정하고 다른 회원과 중복을 허용한다. 기존 회원의 번호는 1로 채운다.
+- **이력 보호** · 쓰기를 중단하고 DB를 백업한 뒤 아래 쿼리로 점검한다. 닉네임 제약 위반, 닉네임과 다른 참여 표시명, 자체 신고나 신고 요청 결과, 과거 자동 전환 이력이 있으면 V3는 변경을 중단한다. 원본을 보존한 뒤 처리 방침을 확정하고 재시도한다.
+
+#### V3 최초 개설자 확인
+
+V3는 팟을 나간 사람까지 포함해 `joined_at`, `id` 순으로 첫 참여자를 찾고 그 회원의 ID를 `creator_id`에 저장한다. 참여 이력이 전혀 없으면 V3가 중단되지만, 최초 개설자 이력만 유실되면 다음 참여자가 개설자로 기록될 수 있다.
+
+```sql
+SELECT p.id AS party_id, p.created_at, first_join.member_id AS creator_candidate_id,
+       first_join.joined_at, first_join.joined_at - p.created_at AS join_delay
+FROM parties p
+LEFT JOIN LATERAL (
+    SELECT pm.member_id, pm.joined_at
+    FROM party_memberships pm
+    WHERE pm.party_id = p.id
+    ORDER BY pm.joined_at, pm.id
+    LIMIT 1
+) first_join ON true
+WHERE first_join.joined_at IS NULL
+   OR first_join.joined_at < p.created_at
+   OR first_join.joined_at >= p.created_at + interval '1 minute'
+ORDER BY join_delay DESC NULLS FIRST, p.id;
+```
+
+참여 이력이 없거나 첫 참여가 팟 생성보다 이르거나 1분 이상 늦은 팟을 조회한다. 1분은 점검용 예시이므로 실제 등록 지연에 맞춰 조정한다. 시간 차이만으로는 유실 여부를 확정할 수 없다. 의심되는 팟은 과거 백업이나 생성 로그와 대조해 최초 개설자를 확인한 뒤 V3를 적용한다.
+
+#### V4 닉네임 확인
+
+[V4](../src/main/resources/db/migration/V4__reject_invisible_nicknames.sql)는 Java 공백과 줄 바꿈 없는 공백(`U+00A0`), 제로 폭 공백(`U+200B`)만으로 구성된 닉네임을 거부한다. `작은 별`처럼 글자가 있으면 공백을 포함한 원문을 유지한다. V4가 실패해도 이미 커밋된 V3는 유지되므로 V2에서 올릴 때도 V3 적용 전에 확인한다.
+
+```sql
+SELECT id FROM members
+WHERE nickname !~ '[^\u0009-\u000D\u001C-\u0020\u00A0\u1680\u2000-\u2006\u2008-\u200B\u2028\u2029\u205F\u3000]';
+```
+
+조회된 회원이 있으면 원본을 보존하고 닉네임을 정정한 뒤 재시도한다. V3 적용 전이라면 해당 회원의 `party_memberships.display_name`과 닉네임이 일치하는지도 확인한다.
 
 ### V3 적용 후 복구
 
@@ -72,4 +105,4 @@ DB의 부분 고유 인덱스는 회차·방향별 중복 참여, 팟장 중복,
 2. 테스트 실행 환경에 `MOMO_TEST_DB_PORT`, `MOMO_TEST_DB_USERNAME`, `MOMO_TEST_DB_PASSWORD`를 설정한다.
 3. `./gradlew test --rerun-tasks` 또는 Windows에서 `.\gradlew.bat test --rerun-tasks`를 실행한다.
 
-통합 테스트는 V1~V3 적용 이력, 엔티티 저장·조회, 팟과 명단 변경 시 버전 증가, 이전 버전 저장 거부를 확인한다. 테스트 데이터는 롤백하지만 스키마와 마이그레이션 이력은 유지되며 시퀀스는 증가할 수 있다.
+통합 테스트는 V1~V4 적용 이력, 닉네임 공백 검증, 엔티티 저장·조회, 팟과 명단 변경 시 버전 증가, 이전 버전 저장 거부를 확인한다. 테스트 데이터는 롤백하지만 스키마와 마이그레이션 이력은 유지되며 시퀀스는 증가할 수 있다.
