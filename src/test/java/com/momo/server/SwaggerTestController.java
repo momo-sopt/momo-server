@@ -1,5 +1,7 @@
 package com.momo.server;
 
+import com.momo.server.domain.member.entity.Member;
+import com.momo.server.domain.member.exception.InvalidNicknameException;
 import com.momo.server.global.annotation.ApiExceptions;
 import com.momo.server.global.code.GlobalErrorCode;
 import com.momo.server.global.exception.BusinessException;
@@ -8,11 +10,18 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @TestComponent
 @RestController
 class SwaggerTestController implements SwaggerTestApi {
+    @Override
+    @GetMapping("/test/nickname")
+    public String checkNickname(@RequestParam("nickname") String nickname) {
+        return new Member(1L, nickname, 1).getNickname();
+    }
+
     @Override
     @GetMapping("/test/pages")
     public String readPages() {
@@ -27,6 +36,9 @@ class SwaggerTestController implements SwaggerTestApi {
 }
 
 interface SwaggerTestApi {
+    @ApiExceptions(InvalidNicknameException.class)
+    String checkNickname(String nickname);
+
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "500", description = "서버 오류", content = @Content(
             mediaType = "application/json", examples = @ExampleObject(value = """

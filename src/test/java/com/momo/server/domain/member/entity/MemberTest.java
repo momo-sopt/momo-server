@@ -1,11 +1,14 @@
 package com.momo.server.domain.member.entity;
 
+import com.momo.server.domain.member.exception.InvalidNicknameException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MemberTest {
 
@@ -19,9 +22,17 @@ class MemberTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "\t", "\n\u3000", "\u200B", "\u00A0", " \u200B\t\u00A0", "일이삼사오육칠"})
+    @NullSource
+    @ValueSource(strings = {"", "   ", "\t", "\n\u3000", "\u200B", "\u00A0", " \u200B\t\u00A0", "일이삼사오육칠",
+            " 민지", "민지 ", "\t민지", "민지\u3000", "\u200B민지", "민지\u00A0"})
     void rejectsInvalidNicknames(String nickname) {
-        assertThatIllegalArgumentException().isThrownBy(() -> new Member(1L, nickname, 1));
+        assertThatThrownBy(() -> new Member(1L, nickname, 1)).isInstanceOf(InvalidNicknameException.class);
+    }
+
+    @Test
+    void countsInternalSpacesAndSupplementaryCharactersAsOneCodePointEach() {
+        String nickname = "🌙 작은 별";
+        assertThat(new Member(1L, nickname, 1).getNickname()).isEqualTo(nickname);
     }
 
     @Test

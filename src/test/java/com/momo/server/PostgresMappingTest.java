@@ -57,7 +57,7 @@ class PostgresMappingTest {
 
     @Test
     void appliesSchemaMigrations() {
-        for (String version : new String[]{"1", "2", "3", "4"}) {
+        for (String version : new String[]{"1", "2", "3", "4", "5"}) {
             Object success = em.createNativeQuery("SELECT success FROM flyway_schema_history WHERE version = ?1")
                     .setParameter(1, version).getSingleResult();
             assertThat(success).isEqualTo(true);
@@ -65,8 +65,9 @@ class PostgresMappingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "\t", " \n\u3000", "\u200B", "\u00A0", " \u200B\t\u00A0"})
-    void rejectsBlankNicknamesInDatabase(String nickname) {
+    @ValueSource(strings = {"", "\t", " \n\u3000", "\u200B", "\u00A0", " \u200B\t\u00A0",
+            " 민지", "민지 ", "\t민지", "민지\u3000", "\u200B민지", "민지\u00A0"})
+    void rejectsEmptyOrPaddedNicknamesInDatabase(String nickname) {
         assertThatThrownBy(() -> em.createNativeQuery(
                 "INSERT INTO members (kakao_id, nickname, profile_image_id) VALUES (103, ?1, 1)")
                 .setParameter(1, nickname).executeUpdate())
@@ -74,8 +75,8 @@ class PostgresMappingTest {
     }
 
     @Test
-    void preservesWhitespaceAroundVisibleCharacters() {
-        String nickname = "\u200B작은 별\u00A0";
+    void preservesInternalWhitespace() {
+        String nickname = "작은 별";
         Member member = new Member(103L, nickname, 1);
         em.persist(member);
         em.flush();
