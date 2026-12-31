@@ -1,6 +1,9 @@
 package com.momo.server.domain.showtime.controller;
 
 import com.momo.server.domain.showtime.dto.response.MonthlyConcertResponse;
+import com.momo.server.domain.showtime.exception.InvalidYearMonthException;
+import com.momo.server.domain.showtime.exception.MissingYearMonthException;
+import com.momo.server.global.annotation.ApiExceptions;
 import com.momo.server.global.dto.CommonResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,14 +23,8 @@ public interface MonthlyConcertApi {
     @ApiResponse(responseCode = "200", description = "CONCERTS_FOUND · 회차가 없으면 items는 빈 배열입니다.",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "연월 누락 또는 잘못된 연월",
-            content = @Content(schema = @Schema(implementation = CommonResponse.class), examples = {
-                    @ExampleObject(name = "MISSING_YEAR_MONTH", value = """
-                            {"status":400,"code":"MISSING_YEAR_MONTH","message":"조회할 연월을 입력해 주세요.","data":null}
-                            """),
-                    @ExampleObject(name = "INVALID_YEAR_MONTH", value = """
-                            {"status":400,"code":"INVALID_YEAR_MONTH","message":"연월은 YYYY-MM 형식으로 올바르게 입력해 주세요.","data":null}
-                            """)
-            }))
+            content = @Content(schema = @Schema(implementation = CommonResponse.class)))
+    @ApiExceptions({MissingYearMonthException.class, InvalidYearMonthException.class})
     @ApiResponse(responseCode = "503", description = "일시적인 서비스 장애",
             content = @Content(schema = @Schema(implementation = CommonResponse.class),
                     examples = @ExampleObject(value = """

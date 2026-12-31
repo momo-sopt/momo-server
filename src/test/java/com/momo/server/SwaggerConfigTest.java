@@ -1,6 +1,8 @@
 package com.momo.server;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -34,8 +36,27 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath(operation + ".parameters[0].required").value(true))
                 .andExpect(jsonPath(operation + ".responses['200'].content['application/json'].schema").exists())
                 .andExpect(jsonPath(operation + ".responses['400'].content['application/json'].examples.length()").value(2))
-                .andExpect(jsonPath(operation + ".responses['503']").exists())
-                .andExpect(jsonPath(operation + ".responses['500']").exists());
+                .andExpect(jsonPath(operation + ".responses['503'].content['application/json'].example.code")
+                        .value("SERVICE_UNAVAILABLE"))
+                .andExpect(jsonPath(operation + ".responses['500'].content['application/json'].example.code")
+                        .value("INTERNAL_SERVER_ERROR"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "MISSING_YEAR_MONTH, /v1/concerts",
+            "INVALID_YEAR_MONTH, /v1/concerts?yearMonth=202701"
+    })
+    void documentsYearMonthErrorsAsReturned(String code, String url, @Autowired ObjectMapper mapper) throws Exception {
+        var docs = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse();
+        var examples = mapper.readTree(docs.getContentAsByteArray())
+                .at("/paths/~1v1~1concerts/get/responses/400/content/application~1json/examples");
+
+        var actual = mvc.perform(get(url))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(code))
+                .andReturn().getResponse();
+        assertThat(examples.path(code).path("value")).isEqualTo(mapper.readTree(actual.getContentAsByteArray()));
     }
 
     @Test
