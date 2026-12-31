@@ -42,13 +42,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class,
             TransientDataAccessResourceException.class, QueryTimeoutException.class})
     public ResponseEntity<CommonResponse<Void>> handleServiceUnavailable(Exception e) {
-        log.error("Database unavailable: {}", databaseFailureTrace(e));
+        log.error("Database unavailable: {}", failureTrace(e));
         return ResponseEntity.status(GlobalErrorCode.SERVICE_UNAVAILABLE.getStatus())
                 .body(CommonResponse.error(GlobalErrorCode.SERVICE_UNAVAILABLE));
     }
 
-    // DB 접속 정보와 SQL이 포함될 수 있는 예외 메시지는 원인 체인 전체에서 제외한다.
-    private static String databaseFailureTrace(Throwable failure) {
+    // 500 예외에도 SQL이나 개인정보가 포함될 수 있어 원인 체인 전체에서 메시지를 제외한다.
+    private static String failureTrace(Throwable failure) {
         StringBuilder trace = new StringBuilder();
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
@@ -71,9 +71,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     //최종적으로 HTTP 500 응답을 반환
     @ExceptionHandler(Exception.class)
     public ResponseEntity<CommonResponse<?>> handleException(Exception e) {
-        log.error("Unhandled exception", e);
+        log.error("Unhandled exception: {}", failureTrace(e));
         return ResponseEntity
-        .status(GlobalErrorCode.INTERNAL_SERVER_ERROR.getStatus())
+                .status(GlobalErrorCode.INTERNAL_SERVER_ERROR.getStatus())
                 .body(CommonResponse.error(e));
     }
 

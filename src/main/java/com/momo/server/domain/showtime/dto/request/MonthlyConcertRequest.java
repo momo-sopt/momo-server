@@ -2,13 +2,10 @@ package com.momo.server.domain.showtime.dto.request;
 
 import com.momo.server.domain.showtime.exception.InvalidYearMonthException;
 import com.momo.server.domain.showtime.exception.MissingYearMonthException;
-import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.YearMonth;
 
-public record MonthlyConcertRequest(
-        @Schema(description = "조회할 연월 (YYYY-MM)", example = "2027-01", requiredMode = Schema.RequiredMode.REQUIRED)
-        String yearMonth
-) {
+public record MonthlyConcertRequest(String yearMonth) {
+
     public YearMonth parseYearMonth() {
         if (yearMonth == null) {
             throw new MissingYearMonthException();

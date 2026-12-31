@@ -18,6 +18,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.test.context.ActiveProfiles;
@@ -148,6 +149,22 @@ class MonthlyConcertApiTest {
                 .contains("DataAccessResourceFailureException", "java.sql.SQLException", "SQLState=08006",
                         "at DatabaseDriver.connect(DatabaseDriver.java:42)")
                 .doesNotContain("private-connection-details", "private-query-details");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void hidesConstraintViolationDetailsWithoutTreatingThemAsAnOutage(CapturedOutput output) throws Exception {
+        var cause = new SQLException("duplicate-private-value", "23505");
+        when(showtimes.findWithConcertInPeriod(any(), any()))
+                .thenThrow(new DataIntegrityViolationException("private-query", cause));
+
+        mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+
+        assertThat(output.getAll()).contains("DataIntegrityViolationException", "SQLState=23505")
+                .doesNotContain("private-query", "duplicate-private-value");
     }
 
     @Test
