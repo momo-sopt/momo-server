@@ -64,6 +64,8 @@ class KopisSyncPostgresTest {
         var sync = new KopisSyncService(client, repository);
 
         sync.syncMonth(month);
+        assertThat(jdbc.queryForMap("SELECT status, last_success_at FROM concert_sync_status WHERE year_month = ?", month.toString()))
+                .containsEntry("status", "SUCCESS").containsKey("last_success_at");
         String query = """
                 SELECT c.id AS concert_id, s.id AS showtime_id, c.title, c.venue, c.poster_url, s.ends_at, s.canceled_at
                 FROM concerts c JOIN showtimes s ON s.concert_id = c.id WHERE c.source_key = 'KOPIS:PF001'
@@ -83,6 +85,18 @@ class KopisSyncPostgresTest {
 
         assertThatThrownBy(() -> sync.syncMonth(month)).isInstanceOf(IllegalStateException.class);
         assertThat(jdbc.queryForMap(query)).isEqualTo(updated);
+        assertThat(jdbc.queryForMap("SELECT status, last_success_at FROM concert_sync_status WHERE year_month = ?", month.toString()))
+                .containsEntry("status", "FAILED").doesNotContainEntry("last_success_at", null);
+    }
+
+    @Test
+    void recordsSuccessForAnEmptyMonth() {
+        var month = YearMonth.of(2099, 1);
+        var client = mock(KopisClient.class);
+        when(client.fetchMonth(month)).thenReturn(new KopisMonth(List.of(), Map.of()));
+        new KopisSyncService(client, repository).syncMonth(month);
+        assertThat(jdbc.queryForMap("SELECT status, last_success_at FROM concert_sync_status WHERE year_month = ?", month.toString()))
+                .containsEntry("status", "SUCCESS").doesNotContainEntry("last_success_at", null);
     }
 
     @Test
@@ -110,6 +124,8 @@ class KopisSyncPostgresTest {
                             error -> assertThat(error.getSQLState()).isEqualTo("23514"));
 
             assertThat(snapshot(id, invalid.id())).isEqualTo(before);
+            assertThat(jdbc.queryForMap("SELECT status, last_success_at FROM concert_sync_status WHERE year_month = ?", month.toString()))
+                    .containsEntry("status", "FAILED").doesNotContainEntry("last_success_at", null);
         } finally {
             jdbc.update("""
                     DELETE FROM showtimes WHERE concert_id IN

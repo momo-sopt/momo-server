@@ -36,8 +36,11 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath(operation + ".parameters[0].required").value(true))
                 .andExpect(jsonPath(operation + ".responses['200'].content['application/json'].schema").exists())
                 .andExpect(jsonPath(operation + ".responses['400'].content['application/json'].examples.length()").value(2))
-                .andExpect(jsonPath(operation + ".responses['503'].content['application/json'].example.code")
+                .andExpect(jsonPath(operation + ".responses['503'].content['application/json'].examples.default.value.code")
                         .value("SERVICE_UNAVAILABLE"))
+                .andExpect(jsonPath(operation + ".responses['503'].content['application/json'].examples.SYNC_NOT_STARTED.value.status").value(503))
+                .andExpect(jsonPath(operation + ".responses['503'].content['application/json'].examples.SYNC_IN_PROGRESS.value.status").value(503))
+                .andExpect(jsonPath(operation + ".responses['503'].content['application/json'].examples.SYNC_FAILED.value.status").value(503))
                 .andExpect(jsonPath(operation + ".responses['500'].content['application/json'].example.code")
                         .value("INTERNAL_SERVER_ERROR"));
     }

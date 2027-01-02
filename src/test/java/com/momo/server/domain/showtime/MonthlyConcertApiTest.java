@@ -4,6 +4,10 @@ import com.momo.server.domain.concert.entity.Concert;
 import com.momo.server.domain.showtime.controller.MonthlyConcertController;
 import com.momo.server.domain.showtime.entity.Showtime;
 import com.momo.server.domain.showtime.repository.ShowtimeRepository;
+import com.momo.server.domain.showtime.repository.ConcertSyncStatusRepository;
+import com.momo.server.domain.showtime.entity.ConcertSyncStatus;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import com.momo.server.domain.showtime.service.MonthlyConcertService;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -46,6 +50,52 @@ class MonthlyConcertApiTest {
     @MockitoBean
     private ShowtimeRepository showtimes;
 
+    @MockitoBean
+    private ConcertSyncStatusRepository syncStatuses;
+
+    @BeforeEach
+    void syncedByDefault() {
+        var status = org.mockito.Mockito.mock(ConcertSyncStatus.class);
+        when(status.getLastSuccessAt()).thenReturn(Instant.parse("2026-01-01T00:00:00Z"));
+        when(syncStatuses.findById(any())).thenReturn(Optional.of(status));
+    }
+
+    @Test
+    void distinguishesFirstSyncStates() throws Exception {
+        when(syncStatuses.findById("2027-01")).thenReturn(Optional.empty());
+        mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SYNC_NOT_STARTED"));
+        var state = org.mockito.Mockito.mock(ConcertSyncStatus.class);
+        when(syncStatuses.findById("2027-01")).thenReturn(Optional.of(state));
+        when(state.getStatus()).thenReturn("IN_PROGRESS");
+        mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SYNC_IN_PROGRESS"));
+        when(state.getStatus()).thenReturn("FAILED");
+        mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SYNC_FAILED"));
+        verifyNoInteractions(showtimes);
+    }
+
+    @Test
+    void servesPreviousSuccessfulDataDuringSyncAndAfterFailure() throws Exception {
+        var state = org.mockito.Mockito.mock(ConcertSyncStatus.class);
+        when(state.getLastSuccessAt()).thenReturn(Instant.parse("2026-01-01T00:00:00Z"));
+        when(syncStatuses.findById("2027-01")).thenReturn(Optional.of(state));
+        Instant start = Instant.parse("2026-12-31T15:00:00Z");
+        Instant end = Instant.parse("2027-01-31T15:00:00Z");
+        Concert concert = new Concert("겨울 공연", "올림픽홀", null, "internal");
+        when(showtimes.findWithConcertInPeriod(start, end))
+                .thenReturn(List.of(new Showtime(concert, start, start.plusSeconds(3600))));
+        for (String stateName : List.of("IN_PROGRESS", "FAILED")) {
+            when(state.getStatus()).thenReturn(stateName);
+            mvc.perform(get("/v1/concerts").param("yearMonth", "2027-01"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("CONCERTS_FOUND"))
+                    .andExpect(jsonPath("$.data.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.items[0].title").value("겨울 공연"))
+                    .andExpect(jsonPath("$.data.items[0].startsAt").value("2027-01-01T00:00:00+09:00"));
+        }
+    }
     @Test
     void readsTheWholeLeapMonthInKoreaTime() throws Exception {
         Instant start = Instant.parse("2028-01-31T15:00:00Z");
