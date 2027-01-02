@@ -45,6 +45,22 @@ class SwaggerConfigTest {
                         .value("INTERNAL_SERVER_ERROR"));
     }
 
+    @Test
+    void documentsPublicPartyList() throws Exception {
+        String operation = "$.paths['/v1/parties'].get";
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(operation + ".parameters.length()").value(4))
+                .andExpect(jsonPath(operation + ".responses['200'].content['application/json'].schema").exists())
+                .andExpect(jsonPath(operation + ".responses['400'].content['application/json'].examples.INVALID_INPUT.value.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath(operation + ".responses['400'].content['application/json'].examples.INVALID_PAGE.value.code").value("INVALID_PAGE"))
+                .andExpect(jsonPath(operation + ".responses['400'].content['application/json'].examples.INVALID_PAGE.value.message").value("page는 1 이상의 정수여야 하며 조회 범위를 초과할 수 없습니다."))
+                .andExpect(jsonPath(operation + ".responses['400'].content['application/json'].examples.INVALID_PAGE_SIZE.value.code").value("INVALID_PAGE_SIZE"))
+                .andExpect(jsonPath(operation + ".responses['400'].content['application/json'].examples.INVALID_PAGE_SIZE.value.message").value("size는 1~100 사이의 정수여야 합니다."))
+                .andExpect(jsonPath(operation + ".responses['401'].content['application/json'].examples.UNAUTHORIZED.value.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath(operation + ".responses['404'].content['application/json'].examples.SHOWTIME_NOT_FOUND.value.code").value("SHOWTIME_NOT_FOUND"));
+    }
+
     @ParameterizedTest
     @CsvSource({
             "MISSING_YEAR_MONTH, /v1/concerts",

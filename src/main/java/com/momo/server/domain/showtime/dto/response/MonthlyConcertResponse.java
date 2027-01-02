@@ -28,7 +28,7 @@ public record MonthlyConcertResponse(
             OffsetDateTime endsAt,
             @Schema(description = "회차 취소 여부", example = "false") boolean canceled
     ) {
-        private static Item of(Showtime showtime, ZoneId zone) {
+        public static Item of(Showtime showtime, ZoneId zone) {
             Concert concert = showtime.getConcert();
             return new Item(
                     concert.getId(), concert.getTitle(), concert.getPosterUrl(), concert.getVenue(),
