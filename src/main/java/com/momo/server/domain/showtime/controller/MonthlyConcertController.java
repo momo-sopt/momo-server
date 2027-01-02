@@ -21,7 +21,7 @@ public class MonthlyConcertController implements MonthlyConcertApi {
     @GetMapping(value = "/v1/concerts", produces = MediaType.APPLICATION_JSON_VALUE)
     public CommonResponse<MonthlyConcertResponse> readConcerts(
             @RequestParam(name = "yearMonth", required = false) String yearMonth) {
-        var request = new MonthlyConcertRequest(yearMonth);
+        MonthlyConcertRequest request = new MonthlyConcertRequest(yearMonth);
         return CommonResponse.success(ShowtimeSuccessCode.CONCERTS_FOUND,
                 monthlyConcertService.readConcerts(request.parseYearMonth()));
     }
