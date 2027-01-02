@@ -158,8 +158,8 @@ class PartyListPostgresTest {
         em.createNativeQuery("update parties set recruitment_closes_at = :closes where id in (:expired, :confirmed)")
                 .setParameter("closes", base.plusSeconds(1200))
                 .setParameter("expired", expired.getId()).setParameter("confirmed", confirmed.getId()).executeUpdate();
-        em.createNativeQuery("update parties set status = 'CONFIRMED' where id = :id")
-                .setParameter("id", confirmed.getId()).executeUpdate();
+        em.createNativeQuery("update parties set status = 'CONFIRMED' where id in (:exactCutoff, :confirmed)")
+                .setParameter("exactCutoff", exactCutoff.getId()).setParameter("confirmed", confirmed.getId()).executeUpdate();
         em.clear();
 
         List<PartyStatus> statuses = List.of(PartyStatus.RECRUITING, PartyStatus.CONFIRMED);

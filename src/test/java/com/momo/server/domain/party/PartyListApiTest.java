@@ -113,9 +113,14 @@ class PartyListApiTest {
         mvc.perform(get("/v1/parties").param("showtimeId", "0").param("direction", "FROM_VENUE"))
                 .andExpect(status().isBadRequest());
         mvc.perform(request().param("page", "0")).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_PAGE"));
+                .andExpect(jsonPath("$.code").value("INVALID_PAGE"))
+                .andExpect(jsonPath("$.message").value("page는 1 이상의 정수여야 하며 조회 범위를 초과할 수 없습니다."));
+        mvc.perform(request().param("page", "2147483647").param("size", "20")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PAGE"))
+                .andExpect(jsonPath("$.message").value("page는 1 이상의 정수여야 하며 조회 범위를 초과할 수 없습니다."));
         mvc.perform(request().param("size", "101")).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_PAGE_SIZE"));
+                .andExpect(jsonPath("$.code").value("INVALID_PAGE_SIZE"))
+                .andExpect(jsonPath("$.message").value("size는 1~100 사이의 정수여야 합니다."));
         mvc.perform(request().header("Authorization", "Bearer invalid-token"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         verifyNoInteractions(parties, showtimes, members, memberships);
